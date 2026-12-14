@@ -1,0 +1,18 @@
+{
+  "repoName": "fpp-dmx-web-override",
+  "name": "DMX Web Override Bridge",
+  "description": "Relays web DMX commands to an Ethernet gateway during scheduled FPP playback.",
+  "author": "Nine Fingers Design",
+  "allowUpdates": 0,
+  "homeURL": "https://github.com/NineFingersDesignLLC/fpp-dmx-web-override",
+  "srcURL": "https://github.com/NineFingersDesignLLC/fpp-dmx-web-override.git",
+  "documentation": "https://github.com/NineFingersDesignLLC/fpp-dmx-web-override/blob/main/README.md",
+  "versions": [
+    {
+      "minFPPVersion": "9.0",
+      "maxFPPVersion": "0",
+      "branch": "main",
+      "sha": ""
+    }
+  ]
+}

@@ -1,0 +1,19 @@
+[Unit]
+Description=FPP DMX Web Override Bridge
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=/home/fpp/media/config/plugin.fpp-dmx-web-override/bridge.json
+
+[Service]
+Type=simple
+User=fpp
+Group=fpp
+UMask=0077
+NoNewPrivileges=yes
+ExecStart=/usr/local/bin/dmx-web-override-bridge -fpp -config /home/fpp/media/config/plugin.fpp-dmx-web-override/bridge.json run
+Restart=on-failure
+RestartSec=30
+TimeoutStopSec=15
+
+[Install]
+WantedBy=multi-user.target

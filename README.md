@@ -1,1 +1,48 @@
-# fpp-dmx-web-override
+# DMX Web Override Bridge for Pi 4 / FPP
+
+Preview 2 for Raspberry Pi OS and Falcon Player on 32-bit ARMv7 or 64-bit ARM. The Pi runs the laptop bridge role for one Ethernet DMX gateway with firmware that supports the signed channel-mask protocol. Enter the same Worker URL, gateway IP, key, and channel ranges you use with the Windows bridge. Stop the Windows bridge for that gateway before starting the Pi bridge.
+
+## Install on FPP
+
+[FPP install JSON](https://raw.githubusercontent.com/NineFingersDesignLLC/fpp-dmx-web-override/main/pluginInfo.json) · [Manifest on GitHub](https://github.com/NineFingersDesignLLC/fpp-dmx-web-override/blob/main/pluginInfo.json)
+
+FPP Plugin Manager fetches the JSON and clones the repository. Both requests require access to this private GitHub repository. For a stock FPP appliance, download the repository ZIP while signed in to GitHub, then transfer the extracted directory to `/home/fpp/media/plugins/fpp-dmx-web-override`. Alternatively, clone from the Pi using Git credentials that already have read access.
+
+```sh
+cd /home/fpp/media/plugins/fpp-dmx-web-override
+bash scripts/fpp_install.sh
+```
+
+Refresh the FPP web interface to open **DMX Web Override Bridge** in the Status menu. Running the same hook after replacing the plugin files upgrades the service and reuses its saved settings.
+
+```sh
+sudo -u fpp /usr/local/bin/dmx-web-override-bridge -config /home/fpp/media/config/plugin.fpp-dmx-web-override/bridge.json setup
+sudo systemctl restart fpp-dmx-web-override.service
+sudo journalctl -u fpp-dmx-web-override.service -f
+```
+
+Setup takes the HTTPS Worker URL, gateway IPv4 address, allowed channel ranges such as `154-160,172-180`, and the gateway's 64-character key via a hidden prompt. The key is saved in an owner-only file. The service contacts the gateway while FPP reports an active scheduled playlist. When that playlist stops, the bridge releases the gateway and pauses Cloudflare control polling. Manually started playlists and idle FPP report as outside the schedule.
+
+The gateway should report a successful signed connection when the scheduled playlist begins. From your phone, take control and move a configured DMX control inside an allowed range. Test Release and confirm the fixture returns to show control. Channels outside the configured ranges stay under the show source.
+
+The uninstall hook stops and removes the service and executable. The settings file is retained for a reinstall. Remove it manually if you intend to erase the saved gateway key.
+
+## Standalone Pi OS
+
+Run the binary matching `dpkg --print-architecture` as your normal user. Use `dmx-web-override-bridge-arm64` for `arm64` or `dmx-web-override-bridge-armv7` for `armhf`.
+
+```sh
+./bin/dmx-web-override-bridge-arm64 setup
+./bin/dmx-web-override-bridge-arm64 run
+```
+
+Set weekly hours and the show time zone under **Bridge schedule** in Cloudflare Admin. The bridge checks for schedule edits every 15 minutes and uses the downloaded hours to start and stop locally. If scheduling is disabled in Admin, it runs continuously. Use Ctrl+C to stop the bridge and release the gateway. Standalone settings default to `~/.config/dmx-web-override/bridge.json`.
+
+## Scope
+
+The preview provides a setup prompt, one gateway per bridge process, FPP-scheduled playback or Cloudflare-managed weekly hours, channel filtering, and an FPP service and status menu page. It uses the existing Ethernet gateway for physical DMX output. Direct Raspberry Pi UART/XLR output and an FPP configuration form are outside this preview.
+
+## Related repositories
+
+- [Cloudflare and gateway project](https://github.com/NineFingersDesignLLC/DMX-Control)
+- [Windows bridge](https://github.com/NineFingersDesignLLC/dmx-web-override-windows)
