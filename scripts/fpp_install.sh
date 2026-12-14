@@ -18,8 +18,14 @@ if [[ $EUID != 0 ]]; then admin=(sudo); fi
 if ! result=$("${admin[@]}" /usr/bin/python3 -I "$plugin_dir/scripts/setup_uart.py"); then
     result="Unable to run automatic UART setup. Check Python 3 and the install log."
 fi
-printf '%s\n' "$result" | "${admin[@]}" tee /run/fpp-dmx-web-override-setup.txt
-"${admin[@]}" chmod 0644 /run/fpp-dmx-web-override-setup.txt
+case "$result" in
+    "UART3 enabled."*|*"Boot entry present."*) result="Reboot required. $result" ;;
+esac
+printf '%s\n' "$result"
+report=$(mktemp)
+trap 'rm -f -- "$report"' EXIT
+printf '%s\n%s\n' "$(cat /proc/sys/kernel/random/boot_id)" "$result" > "$report"
+"${admin[@]}" install -m 0644 -o root -g root "$report" /var/lib/fpp-dmx-web-override-setup.txt
 "${admin[@]}" systemctl daemon-reload
 "${admin[@]}" systemctl enable fpp-dmx-web-override.service
 "${admin[@]}" systemctl restart fpp-dmx-web-override.service

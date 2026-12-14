@@ -46,3 +46,11 @@ class Setup(unittest.TestCase):
             configure(self.path, MODEL, PINS, set(), False)
         self.assertEqual(self.path.read_bytes(), STOCK)
         self.assertEqual(self.backup.read_bytes(), b"older")
+
+    def test_gpio_labels_and_consumers(self):
+        from setup_uart import claimed_pins
+        unused = " gpio-516 (GPIO4               )\n gpio-5   (GPIO5     )"
+        self.assertEqual(claimed_pins(unused), set())
+        self.assertEqual(claimed_pins(" gpio-516 (GPIO4 |button ) in hi"), {4})
+        self.assertEqual(claimed_pins(" gpio-5 ( |fan ) out lo"), {5})
+        self.assertEqual(claimed_pins(" gpio-517 (GPIO5 ) in lo"), {5})

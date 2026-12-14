@@ -42,3 +42,7 @@ go vet
 GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o ../bin/dmx-web-override-bridge-arm64 .
 GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o ../bin/dmx-web-override-bridge-armv7 .
 ```
+
+## UART diagnostics
+
+If a port is missing, open Status/Control → DMX Web Override Bridge. The installation result survives reboot in /var/lib/fpp-dmx-web-override-setup.txt. The pin readings refer to the time of installation. Reboot once through FPP if prompted. If the port remains missing after reboot, capture the warning before retrying setup.

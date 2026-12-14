@@ -136,12 +136,20 @@ foreach ($ports as $dmxPort) {
     if (substr($dmxNode, -6) === '201000') $dmxDetected['Input'] = $dmxPort;
     if (substr($dmxNode, -6) === '201600') $dmxDetected['Output'] = $dmxPort;
 }
-$dmxSetupFile = '/run/fpp-dmx-web-override-setup.txt';
-if (count($dmxDetected) < 2) { ?>
-<p class="alert alert-warning" role="alert">
-<?= dmxBridgeEscape(is_readable($dmxSetupFile) ? trim(file_get_contents($dmxSetupFile)) : 'Standard UART0 and UART3 could not both be identified. Check the installation log and pin assignments.') ?>
-<br>Detected <?= count($ports) ?> serial port(s). A full Pi reboot is required after enabling UART3. Restarting FPPD alone will not apply boot changes.
-</p>
+$dmxSetupFile = '/var/lib/fpp-dmx-web-override-setup.txt';
+if (count($dmxDetected) < 2) {
+    $report = is_readable($dmxSetupFile) ? explode("\n", trim(file_get_contents($dmxSetupFile)), 2) : [];
+    $details = $report[1] ?? 'No persistent installation report. Update the plugin or run Reinstall.';
+    $bootFile = '/proc/sys/kernel/random/boot_id';
+    if (strpos($details, 'Reboot required.') === 0 && is_readable($bootFile)
+        && trim(file_get_contents($bootFile)) !== $report[0]) {
+        $details = 'Reboot completed. Check the UART overlay and pin assignments before rebooting again. ' . substr($details, 16);
+    }
+?>
+<div class="alert alert-warning" role="alert">
+<strong>Detected <?= count($ports) ?> serial port(s). Missing <?= dmxBridgeEscape(implode(' and ', array_diff_key(['Input'=>'UART0','Output'=>'UART3'], $dmxDetected))) ?>.</strong>
+<br><?= nl2br(dmxBridgeEscape($details)) ?>
+</div>
 <?php } else { ?>
 <p class="alert alert-success">UART0 and UART3 detected. Verify the selected ports match your wiring before saving.</p>
 <?php } ?>

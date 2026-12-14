@@ -19,9 +19,9 @@ def configure(path, model, pins, claimed, active):
         return "No regular Pi boot configuration found. No boot changes."
     before = path.read_bytes()
     if BLOCK in before:
-        return "UART3 already configured. Reboot the Pi. If still missing, check overlay conflicts."
+        return "UART3 already configured. Boot entry present."
     if re.search(rb"(?mi)^\s*dtoverlay\s*=\s*uart3\b", before):
-        return "Existing UART3 settings preserved. Reboot the Pi and verify port detection."
+        return "Existing UART3 settings preserved. Boot entry present."
     if not before.strip() or b"\0" in before or b"fpp-dmx-web-override UART3" in before:
         return "Boot configuration needs review. No changes."
     for pin in (4, 5):
@@ -52,7 +52,24 @@ def configure(path, model, pins, claimed, active):
         finally:
             stage.unlink(missing_ok=True)
     os.sync()
-    return f"UART3 enabled. Backup saved as {backup.name}. Reboot the Pi from FPP before configuring DMX."
+    return f"UART3 enabled. Backup saved as {backup.name}. "
+
+
+def claimed_pins(report):
+    """Named but unrequested pins appear as gpio-516 (GPIO4) without a consumer."""
+    claimed = set()
+    for line in report.splitlines():
+        row = re.match(r"\s*gpio-(\d+)\s+\(([^)]*)\)(.*)", line)
+        if not row:
+            continue
+        number, label, details = row.groups()
+        if "|" not in label and not details.strip() and re.fullmatch(r"\s*GPIO\d+\s*", label):
+            continue
+        named = re.search(r"\bGPIO([45])\b", label.split("|")[0])
+        pin = int(named[1] if named else number)
+        if pin in (4, 5):
+            claimed.add(pin)
+    return claimed
 
 
 def setup():
@@ -64,14 +81,9 @@ def setup():
     claimed = set()
     debug = Path("/sys/kernel/debug/gpio")
     if debug.is_file():
-        for line in debug.read_text().splitlines():
-            match = re.search(r"gpio-(\d+)\s+\(", line)
-            if match:
-                claimed.add(int(match[1]))
-            for pin in (4, 5):
-                if re.search(rf"\bGPIO{pin}\b", line):
-                    claimed.add(pin)
-    return configure(Path("/boot/firmware/config.txt"), model, pins, claimed, active)
+        claimed = claimed_pins(debug.read_text())
+    result = configure(Path("/boot/firmware/config.txt"), model, pins, claimed, active)
+    return result + "\nInstall check: " + " ".join(pins.split()) + "; GPIO claims: " + str(sorted(claimed))
 
 
 if __name__ == "__main__":
