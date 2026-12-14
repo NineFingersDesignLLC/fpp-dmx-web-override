@@ -4,9 +4,9 @@ Preview 2 for Raspberry Pi OS and Falcon Player on 32-bit ARMv7 or 64-bit ARM. T
 
 ## Install on FPP
 
-[View pluginInfo.json on GitHub](https://github.com/NineFingersDesignLLC/fpp-dmx-web-override/blob/main/pluginInfo.json)
+In FPP, enable the **Developer** UI level and open **Content Setup → Plugin Manager**. Add the plugin using the [install manifest URL](https://raw.githubusercontent.com/NineFingersDesignLLC/fpp-dmx-web-override/main/pluginInfo.json).
 
-GitHub returns 404 when FPP Plugin Manager fetches the raw manifest without private-repository access. FPP also needs repository access for the clone. For a stock FPP appliance, use the [signed-in repository ZIP download](https://github.com/NineFingersDesignLLC/fpp-dmx-web-override/archive/refs/heads/main.zip). Extract the ZIP and rename the extracted folder to `fpp-dmx-web-override`, then copy it to `/home/fpp/media/plugins/`. You can also clone on the Pi using Git credentials that already have read access.
+For a manual install, download the [repository ZIP](https://github.com/NineFingersDesignLLC/fpp-dmx-web-override/archive/refs/heads/main.zip). Extract it, rename the extracted folder to `fpp-dmx-web-override`, and copy it to `/home/fpp/media/plugins/`. Run the install hook:
 
 ```sh
 cd /home/fpp/media/plugins/fpp-dmx-web-override
