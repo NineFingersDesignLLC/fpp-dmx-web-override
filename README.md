@@ -1,8 +1,8 @@
 # DMX Web Override Bridge for Pi 4 / FPP
 
-Preview 2 for Raspberry Pi OS and Falcon Player on 32-bit ARMv7 or 64-bit ARM. The Pi runs the laptop bridge role for one Ethernet DMX gateway with firmware that supports the signed channel-mask protocol. Enter the same Worker URL, gateway IP, key, and channel ranges you use with the Windows bridge. Stop the Windows bridge for that gateway before starting the Pi bridge.
+Preview 2 for Raspberry Pi OS and Falcon Player 10 on 32-bit ARMv7 or 64-bit ARM. The Pi runs the laptop bridge role for one Ethernet DMX gateway with firmware that supports the signed channel-mask protocol. Enter the same Worker URL, gateway IP, key, and channel ranges you use with the Windows bridge. Stop the Windows bridge for that gateway before starting the Pi bridge.
 
-## Install on FPP
+## Install on FPP 10
 
 In FPP, enable the **Developer** UI level and open **Content Setup → Plugin Manager**. Add the plugin using the [install manifest URL](https://raw.githubusercontent.com/NineFingersDesignLLC/fpp-dmx-web-override/main/pluginInfo.json).
 

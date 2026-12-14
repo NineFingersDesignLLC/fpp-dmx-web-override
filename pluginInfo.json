@@ -9,7 +9,7 @@
   "documentation": "https://github.com/NineFingersDesignLLC/fpp-dmx-web-override/blob/main/README.md",
   "versions": [
     {
-      "minFPPVersion": "9.0",
+      "minFPPVersion": "10.0",
       "maxFPPVersion": "0",
       "branch": "main",
       "sha": ""
