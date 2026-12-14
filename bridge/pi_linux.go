@@ -20,6 +20,7 @@ import (
 
 type settings struct {
 	IP, Worker, Key, Ranges string
+	OverrideUntil           int64 `json:",omitempty"`
 }
 
 func main() {
@@ -50,26 +51,34 @@ func runPi() error {
 	if flags.Arg(0) == "setup" {
 		return setupPi(filepath.Dir(path), path)
 	}
-	var config settings
+	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer cancel()
+	if *fpp {
+		runFPP(ctx, path)
+		return nil
+	}
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return fmt.Errorf("run setup first: %w", err)
 	}
-	if err := json.Unmarshal(data, &config); err != nil {
-		return errors.New("Invalid bridge settings. Run setup again.")
+	config, err := decodeSettings(data)
+	if err != nil {
+		return err
 	}
 	address, key, allowed, err := config.validate()
 	if err != nil {
 		return err
 	}
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
-	active := cloudSchedule()
-	if *fpp {
-		active = fppSchedule()
-	}
-	runScheduledBridge(ctx, address, key, allowed, active)
+	runScheduledBridge(ctx, address, key, allowed, cloudSchedule())
 	return nil
+}
+
+func decodeSettings(data []byte) (settings, error) {
+	var config settings
+	if err := json.Unmarshal(data, &config); err != nil {
+		return config, errors.New("Invalid bridge settings")
+	}
+	return config, nil
 }
 
 func (config settings) validate() (string, []byte, channelMask, error) {

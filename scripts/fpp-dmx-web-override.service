@@ -2,7 +2,6 @@
 Description=FPP DMX Web Override Bridge
 Wants=network-online.target
 After=network-online.target
-ConditionPathExists=/home/fpp/media/config/plugin.fpp-dmx-web-override/bridge.json
 
 [Service]
 Type=simple

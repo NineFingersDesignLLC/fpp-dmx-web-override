@@ -13,15 +13,17 @@ cd /home/fpp/media/plugins/fpp-dmx-web-override
 bash scripts/fpp_install.sh
 ```
 
-Refresh the FPP web interface to open **DMX Web Override Bridge** in the Status menu. Running the same hook after replacing the plugin files upgrades the service and reuses its saved settings.
+After installation, refresh FPP and open **Status/Control → DMX Web Override Bridge**. Enter the gateway IPv4 address, HTTPS Worker URL, 64-character gateway key, and allowed DMX ranges, such as `154-160,172-180`. Click **Save bridge settings**. The background service reloads the configuration automatically. Leave the key field blank to keep the saved key for the same gateway.
+
+The bridge normally follows scheduled FPP playlists. For a bench test, click **Start 15-minute test override** to run outside the schedule. Click **Return to show schedule** to end the test early. The override expires automatically.
+
+To upgrade an existing Plugin Manager installation from before the browser form, run the following over SSH once. The existing gateway configuration is reused.
 
 ```sh
-sudo -u fpp /usr/local/bin/dmx-web-override-bridge -config /home/fpp/media/config/plugin.fpp-dmx-web-override/bridge.json setup
-sudo systemctl restart fpp-dmx-web-override.service
-sudo journalctl -u fpp-dmx-web-override.service -f
+cd /home/fpp/media/plugins/fpp-dmx-web-override
+git pull --ff-only
+bash scripts/fpp_install.sh
 ```
-
-Setup takes the HTTPS Worker URL, gateway IPv4 address, allowed channel ranges such as `154-160,172-180`, and the gateway's 64-character key via a hidden prompt. The key is saved in an owner-only file. The service contacts the gateway while FPP reports an active scheduled playlist. When that playlist stops, the bridge releases the gateway and pauses Cloudflare control polling. Manually started playlists and idle FPP report as outside the schedule.
 
 The gateway should report a successful signed connection when the scheduled playlist begins. From your phone, take control and move a configured DMX control inside an allowed range. Test Release and confirm the fixture returns to show control. Channels outside the configured ranges stay under the show source.
 
@@ -48,7 +50,7 @@ Set weekly hours and the show time zone under **Bridge schedule** in Cloudflare 
 
 ## Scope
 
-The preview provides a setup prompt, one gateway per bridge process, FPP-scheduled playback or Cloudflare-managed weekly hours, channel filtering, and an FPP service and status menu page. It uses the existing Ethernet gateway for physical DMX output. Direct Raspberry Pi UART/XLR output and an FPP configuration form are outside this preview.
+The preview provides an FPP settings page, a standalone setup prompt, one gateway per bridge process, FPP-scheduled playback or Cloudflare-managed weekly hours, channel filtering, and an FPP service and status menu page. It uses the existing Ethernet gateway for physical DMX output. Direct Raspberry Pi UART/XLR output is outside this preview.
 
 ## Related repositories
 
