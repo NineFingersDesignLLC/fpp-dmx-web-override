@@ -143,6 +143,9 @@ func run(ctx context.Context, path string, c settings) error {
 		return e
 	}
 	defer out.Close()
+	meter.Lock()
+	meter.state = telemetry{Web: "Checking schedule"}
+	meter.Unlock()
 	log.Print("Listening on ", c.Input, " sending on ", c.Output)
 	session, cancel := context.WithCancel(ctx)
 	finished := make(chan struct{})
@@ -159,8 +162,16 @@ func run(ctx context.Context, path string, c settings) error {
 				failed <- e
 				return
 			}
+			meter.Lock()
+			meter.state.Bytes += uint64(n)
+			meter.state.LastByte = time.Now().UnixMilli()
+			meter.Unlock()
 			for _, b := range buf[:n] {
 				if d.feed(b) {
+					meter.Lock()
+					meter.state.RX++
+					meter.state.LastRX = time.Now().UnixMilli()
+					meter.Unlock()
 					select {
 					case <-frames:
 					default:
@@ -184,7 +195,19 @@ func run(ctx context.Context, path string, c settings) error {
 				return e
 			}
 		case f := <-frames:
-			if e := send(out, merge(f, active.Load(), time.Now())); e != nil {
+			merged := merge(f, active.Load(), time.Now())
+			e := send(out, merged)
+			meter.Lock()
+			meter.state.Input = f
+			if e == nil {
+				meter.state.Output = merged
+				meter.state.LastTX = time.Now().UnixMilli()
+				meter.state.TX++
+			} else {
+				meter.state.Failures++
+			}
+			meter.Unlock()
+			if e != nil {
 				return e
 			}
 		}

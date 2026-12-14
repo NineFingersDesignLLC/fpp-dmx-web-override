@@ -219,6 +219,83 @@ if (count($dmxDetected) < 2) {
     </details>
     <button class="btn btn-primary" name="bridgeAction" value="save">Save bridge settings</button>
 </form>
+<details id="dmx-view" class="border rounded p-3 my-3">
+<summary class="fw-bold">Live DMX command viewer</summary>
+<p class="mt-2">Read only · Updates twice per second. Save settings first. The show controller must send full 512-channel frames.</p>
+<div id="dmx-health" class="alert alert-secondary" role="status">Waiting for the local bridge…</div>
+<div id="dmx-counts" class="mb-2"></div>
+<div class="d-flex gap-2 flex-wrap align-items-center mb-2">
+<label for="dmx-range">Watch channels</label>
+<select id="dmx-range" class="form-select w-auto">
+<option value="saved">Allowed channels</option>
+<option value="all">All 512 channels</option>
+</select>
+<button class="btn btn-outline-secondary" type="button" id="dmx-hold">Pause display</button>
+</div>
+<div class="table-responsive" style="max-height:22rem;overflow:auto">
+<table class="table table-sm table-striped align-middle text-end mb-0" style="font-variant-numeric:tabular-nums">
+<thead class="table-light sticky-top"><tr><th>Channel</th><th>DMX IN</th><th>Web override</th><th>DMX OUT</th></tr></thead>
+<tbody id="dmx-rows"></tbody></table></div>
+<small>Web override shows fresh, allowed commands. A dash means no current value. OUT reflects completed Pi serial writes. Confirm physical reception at the fixture.</small>
+</details>
+<script>
+(function(){
+ const el=id=>document.getElementById('dmx-'+id);
+ const view=el('view'),health=el('health'),counts=el('counts'),rows=el('rows'),range=el('range'),hold=el('hold');
+ let paused=false,busy=false,last=null,prev=null,rate=null;
+ function clear(message){
+   health.className='alert alert-warning';health.textContent=message;
+   counts.textContent='';rows.replaceChildren();last=prev=rate=null;
+ }
+ function render(s){
+   const fresh=t=>t>0 && s.Sample>=t && s.Sample-t<1000;
+   const rx=fresh(s.LastRX),tx=fresh(s.LastTX);
+   health.className='alert '+(rx&&tx?'alert-success':'alert-warning');
+   health.textContent=(rx?'Receiving DMX':fresh(s.LastByte)?'Serial traffic · waiting for a complete DMX frame':'No recent DMX input')+
+    ' · '+(tx?'Sending DMX':'No recent output')+' · Web: '+s.Web;
+   counts.textContent='Serial bytes '+s.Bytes+' · RX '+s.RX+' frames'+(rate===null?'':' ('+rate+' fps)')+' · TX '+s.TX+' frames · Write failures '+s.Failures;
+   const channels=new Set();
+   if(range.value==='all'){for(let i=1;i<=512;i++)channels.add(i)}
+   else for(const pair of s.Ranges.split(',')){
+     const [a,b]=pair.split('-').map(Number);
+     if(a>=1&&b<=512)for(let i=a;i<=b;i++)channels.add(i);
+   }
+   const list=[...channels].sort((a,b)=>a-b);
+   if(rows.children.length!==list.length){
+     const frag=document.createDocumentFragment();
+     for(const i of list){const tr=document.createElement('tr');for(let j=0;j<4;j++)tr.insertCell();frag.append(tr)}
+     rows.replaceChildren(frag);
+   }
+   list.forEach((i,k)=>{
+     const row=rows.children[k],cmd=s.Commands[i];
+     row.classList.toggle('table-info',cmd!==undefined);
+     [i,rx?s.Input[i]:'—',cmd===undefined?'—':cmd,tx?s.Output[i]:'—'].forEach((v,j)=>{
+       if(row.cells[j].textContent!==String(v))row.cells[j].textContent=v;
+     });
+   });
+ }
+ async function refresh(){
+   if(busy||paused||!view.open||document.hidden)return;
+   busy=true;
+   const controller=new AbortController(),timer=setTimeout(()=>controller.abort(),2500);
+   try{
+     const r=await fetch('plugin.php?plugin=fpp-dmx-web-override&page=monitor.php&nopage=1',{cache:'no-store',signal:controller.signal});
+     if(!r.ok)throw Error();
+     const s=await r.json();
+     if(paused||!view.open)return;
+     if(s.Error){clear(s.Error);return}
+     if(prev&&s.Sample>prev.Sample&&s.RX>=prev.RX)rate=Math.round(1000*(s.RX-prev.RX)/(s.Sample-prev.Sample));
+     else rate=null;
+     prev=last=s;render(s);
+   }catch(e){if(!paused)clear('Local monitor unavailable. Check the plugin installation and FPP connection.')}
+   finally{clearTimeout(timer);busy=false}
+ }
+ hold.onclick=()=>{paused=!paused;hold.textContent=paused?'Resume display':'Pause display';if(!paused)refresh()};
+ range.onchange=()=>{if(last)render(last)};
+ view.ontoggle=refresh;
+ setInterval(refresh,500);
+})();
+</script>
 <h3>Show schedule</h3>
 <?php if ($until > time()) { ?>
 <p>Test override enabled until <?= dmxBridgeEscape(date('H:i:s T', $until)) ?>.</p>
@@ -230,4 +307,3 @@ if (count($dmxDetected) < 2) {
     <button class="btn btn-secondary" name="bridgeAction" value="test">Start 15-minute test override</button>
     <button class="btn btn-secondary" name="bridgeAction" value="schedule">Return to show schedule</button>
 </form>
-

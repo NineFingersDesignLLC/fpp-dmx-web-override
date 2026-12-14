@@ -19,6 +19,7 @@ func gate(ctx context.Context, c settings) {
 			cancel = nil
 		}
 		active.Store(nil)
+		webStatus("Off · schedule gate closed")
 	}
 	defer release()
 	for ctx.Err() == nil {

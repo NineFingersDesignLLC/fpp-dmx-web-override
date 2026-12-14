@@ -81,6 +81,7 @@ func poll(ctx context.Context, c settings) {
 		e := get(ctx, client, strings.TrimRight(c.Worker, "/")+"/api/spotlight", &s)
 		delay := 500 * time.Millisecond
 		if e == nil {
+			webStatus("Connected · " + s.Mode)
 			now := time.Now()
 			slots := requestedSlots(s, now, armed, mask)
 			if slots.count > 0 {
@@ -92,6 +93,7 @@ func poll(ctx context.Context, c settings) {
 				delay = 80 * time.Millisecond
 			}
 		} else {
+			webStatus("Worker unavailable")
 			active.Store(nil)
 			delay = time.Second
 		}
@@ -107,11 +109,17 @@ func main() {
 	flag.Parse()
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 	defer stop()
+	go monitor(ctx)
 	var prev string
 	for ctx.Err() == nil {
 		c, e := config(*path)
 		if e == nil {
 			e = run(ctx, *path, c)
+		}
+		if e != nil {
+			meter.Lock()
+			meter.state.Error = e.Error()
+			meter.Unlock()
 		}
 		if e != nil && e.Error() != prev {
 			log.Print(e)

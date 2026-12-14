@@ -46,3 +46,9 @@ GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o ../bin/dmx-web-overrid
 ## UART diagnostics
 
 If a port is missing, open Status/Control → DMX Web Override Bridge. The installation result survives reboot in /var/lib/fpp-dmx-web-override-setup.txt. The pin readings refer to the time of installation. Reboot once through FPP if prompted. If the port remains missing after reboot, capture the warning before retrying setup.
+
+## Live DMX command viewer
+
+Save settings and expand **Live DMX command viewer** on the plugin page. Watch allowed channels or all 512. RX counts complete zero-start-code frames. Serial bytes include Linux break and escape markers. TX counts completed writes, which do not verify reception at the fixture. Web override displays the current allowed command even if the input stops. The viewer samples twice a second and may miss short pulses. Counters restart when ports reopen.
+
+Use **Pause display** to freeze readings without changing playback. Check an excluded channel during the timed test and verify OUT follows IN. The viewer reads a temporary snapshot under /run on the Pi. Anyone with access to the FPP plugin page can read it. No extra Worker requests or DMX history storage.
