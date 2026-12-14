@@ -68,6 +68,7 @@ function dmxBridgeValidate($config)
     }
 }
 
+$dmxDefaultWorker = 'https://dmx-control.jasonrapp7.workers.dev';
 $configPath = '/home/fpp/media/config/plugin.fpp-dmx-web-override/direct.json';
 $config = is_file($configPath) ? json_decode((string)file_get_contents($configPath), true) : [];
 $config = is_array($config) ? $config : [];
@@ -88,10 +89,12 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $action = dmxBridgeField('bridgeAction');
         $next = $config;
         if ($action === 'save') {
+            $workerURL = array_key_exists('workerURL', $_POST)
+                ? dmxBridgeField('workerURL') : ($config['Worker'] ?? '');
             $next = [
                 'Input' => dmxBridgeField('Input'),
                 'Output' => dmxBridgeField('Output'),
-                'Worker' => dmxBridgeField('workerURL'),
+                'Worker' => $workerURL === '' ? $dmxDefaultWorker : $workerURL,
 
                 'Ranges' => dmxBridgeField('channelRanges'),
                 'OverrideUntil' => (int)($config['OverrideUntil'] ?? 0),
@@ -127,7 +130,7 @@ $until = (int)($config['OverrideUntil'] ?? 0);
 <p>Pi 4 · Direct DMX · 512 channels. Connect the show controller to DMX IN and the fixtures to DMX OUT. Use two separate U183 modules.</p>
 <?php $ports = glob('/dev/ttyAMA[0-9]*') ?: []; ?>
 <?php if (count($ports)<2) { ?>
-<p class="alert alert-warning">Two UARTs are required. Check the Pi UART overlays and reboot before saving. See the <a href="https://github.com/NineFingersDesignLLC/fpp-dmx-web-override#pi-setup">Pi setup guide</a>.</p>
+<p class="alert alert-warning">Detected <?= count($ports) ?> of 2 required serial ports. If UART3 is missing on Pi 4, check for <code>dtoverlay=uart3</code> in the active boot configuration, reboot after changes and refresh this page. See the <a href="https://github.com/NineFingersDesignLLC/fpp-dmx-web-override#pi-setup">Pi setup guide</a>.</p>
 <?php } ?>
 <form method="post" class="mb-4">
 <?php foreach (['Input'=>'DMX IN from the show controller', 'Output'=>'DMX OUT to fixtures'] as $side=>$title) { ?>
@@ -142,23 +145,27 @@ $until = (int)($config['OverrideUntil'] ?? 0);
 <option value="<?= dmxBridgeEscape($port) ?>" <?= ($config[$side] ?? '')===$port?'selected':'' ?>><?= dmxBridgeEscape($port.$hint) ?></option>
 <?php } ?>
 </select>
-<div id="hint<?= $side ?>">Choose the port matching the module wiring from the detected list.
+<div id="hint<?= $side ?>">Detected ports do not confirm module wiring.
 <?= $side==='Input'?'Use UART0 RX on GPIO15, physical pin 10.':'Use UART3 TX on GPIO4, physical pin 7.' ?>
-Check the wiring guide if the port has no UART label. Do not assign this port to another FPP output.</div>
+&nbsp;Check the wiring guide if the port has no UART label. Do not assign this port to another FPP output.</div>
 </div>
 <?php } ?>
-    <div class="mb-3">
-        <label class="fw-bold" for="worker-url">Cloudflare Worker URL</label>
-        <input class="form-control" id="worker-url" name="workerURL" type="url" required maxlength="512"
-               aria-describedby="worker-url-hint" placeholder="https://your-app.example.com"
-               value="<?= dmxBridgeEscape($config['Worker'] ?? '') ?>">
-        <div id="worker-url-hint" class="mt-1">
-            The Raspberry Pi connects directly to your Cloudflare Worker. Enter only https:// and the hostname.
-            The bridge adds <code>/api/spotlight</code> automatically.
-            <br><strong>Where to find it</strong> &mdash; Open the visitor controls on your phone
-            and copy the address up to the first slash after the hostname. Omit page paths, PINs and query strings.
-        </div>
-    </div>
+<p id="dmxConflict" class="alert alert-warning" role="alert" hidden>IN and OUT use the same port. Select UART0 for IN and UART3 for OUT with the standard Pi 4 wiring.</p>
+<script>
+(function () {
+    const input = document.getElementById('dmxInput');
+    const output = document.getElementById('dmxOutput');
+    const warning = document.getElementById('dmxConflict');
+    function validatePorts() {
+        const duplicate = input.value !== '' && input.value === output.value;
+        warning.hidden = !duplicate;
+        output.setCustomValidity(duplicate ? warning.textContent : '');
+    }
+    input.addEventListener('change', validatePorts);
+    output.addEventListener('change', validatePorts);
+    validatePorts();
+})();
+</script>
     <div class="mb-3">
         <label class="fw-bold" for="channel-ranges">Allowed DMX channels</label>
         <input class="form-control" id="channel-ranges" name="channelRanges" required maxlength="4096"
@@ -173,6 +180,22 @@ Check the wiring guide if the port has no UART label. Do not assign this port to
             Enter <code>154-159,172-180</code> to allow both ranges while leaving 160–171 under show control.
         </div>
     </div>
+    <?php $dmxWorker = ($config['Worker'] ?? '') ?: $dmxDefaultWorker; ?>
+    <p class="mb-2"><strong><?= rtrim($dmxWorker, '/') === $dmxDefaultWorker ? 'Shared development service' : 'Custom service' ?></strong>
+        &mdash; Bridges using the same service can receive the same visitor commands. Use a separate service for independent shows.</p>
+    <details class="mb-3">
+        <summary>Advanced settings</summary>
+        <label class="fw-bold mt-2" for="worker-url">Cloudflare Worker URL</label>
+        <input class="form-control" id="worker-url" name="workerURL" type="url" maxlength="512"
+               aria-describedby="worker-url-hint" placeholder="<?= dmxBridgeEscape($dmxDefaultWorker) ?>"
+               value="<?= dmxBridgeEscape($dmxWorker) ?>">
+        <div id="worker-url-hint" class="mt-1">
+            The Pi connects directly to the shared development service by default.
+            For a separate deployment, copy the HTTPS hostname from your visitor page.
+            Omit paths, PINs and query strings. The Pi adds <code>/api/spotlight</code>.
+            Clear this field and save to restore the default.
+        </div>
+    </details>
     <button class="btn btn-primary" name="bridgeAction" value="save">Save bridge settings</button>
 </form>
 <h3>Show schedule</h3>
