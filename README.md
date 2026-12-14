@@ -10,8 +10,14 @@ Bench build for FPP 10 on Raspberry Pi 4 (armhf or arm64). Two M5Stack U183 modu
 
 https://raw.githubusercontent.com/NineFingersDesignLLC/fpp-dmx-web-override/main/pluginInfo.json
 
-4. Refresh and open Status/Control → DMX Web Override Bridge. Pick the two ports, enter your visitor app HTTPS origin and only the absolute DMX channel ranges visitors may control. Save. The service reads direct.json in the plugin configuration directory. Older bridge.json credentials are ignored. Saving a change can briefly interrupt output.
+4. Refresh and open Status/Control → DMX Web Override Bridge. Pick the two ports, leave Advanced settings collapsed for the shared development service and enter only the absolute DMX channel ranges visitors may control. Save. The service reads direct.json in the plugin configuration directory. Older bridge.json credentials are ignored. Saving a change can briefly interrupt output.
 5. Feed continuous 512-slot DMX with start code 0. Verify the show controls the fixture before testing web commands. With the beam directed into an empty test area, start the 15-minute override and change one permitted dimmer. Check an excluded channel stays under F48 control. Return to schedule and verify show values resume. Manually started playback alone does not enable web access.
+
+## Service selection
+
+Advanced settings defaults to https://dmx-control.jasonrapp7.workers.dev. Existing custom origins are preserved. Clear the URL and save to reset. The Pi lists Linux serial ports each time the page opens. It cannot identify a connected DMX module or verify wiring. Select different ports for IN and OUT.
+
+The default service is shared for development. Do not connect independent customer shows to it. Before commercial rollout, separate the service URL from installation identity. Pair each Pi with a revocable credential, scope visitor sessions and commands to the authenticated installation on the server, and reject unpaired or mismatched requests without falling back to the shared feed. Test two installations on identical DMX addresses for cross-show leakage before release.
 
 ## Behavior and limits
 
