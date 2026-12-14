@@ -17,13 +17,11 @@ After installation, refresh FPP and open **Status/Control → DMX Web Override B
 
 The bridge normally follows scheduled FPP playlists. For a bench test, click **Start 15-minute test override** to run outside the schedule. Click **Return to show schedule** to end the test early. The override expires automatically.
 
-To upgrade an existing Plugin Manager installation from before the browser form, run the following over SSH once. The existing gateway configuration is reused.
+## Update through FPP 10
 
-```sh
-cd /home/fpp/media/plugins/fpp-dmx-web-override
-git pull --ff-only
-bash scripts/fpp_install.sh
-```
+For a Plugin Manager installation, open **Content Setup → Plugin Manager → Installed**. Open the **DMX Web Override Bridge** details and select **Check for Update**. Keep the dialog open and click **Update** when it appears. Older versions hide the shortcut on the card. Review any privacy changes before continuing.
+
+Update between shows. The install hook restarts the bridge and keeps the saved gateway settings. Refresh FPP when it finishes. No SSH or ESP32 firmware update is needed for this change.
 
 The gateway should report a successful signed connection when the scheduled playlist begins. From your phone, take control and move a configured DMX control inside an allowed range. Test Release and confirm the fixture returns to show control. Channels outside the configured ranges stay under the show source.
 
