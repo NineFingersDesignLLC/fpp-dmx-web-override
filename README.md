@@ -27,6 +27,14 @@ The gateway should report a successful signed connection when the scheduled play
 
 The uninstall hook stops and removes the service and executable. The settings file is retained for a reinstall. Remove it manually if you intend to erase the saved gateway key.
 
+## Installer privileges and privacy
+
+FPP displays its developer warning for URL installs. The install hook uses elevated privileges to install the executable and enable a systemd service. The running service uses the `fpp` account.
+
+The bridge reads local FPP scheduler status. During scheduled playback it sends HTTPS control-state requests to your configured Worker and signed override or release packets to your configured Ethernet gateway. The gateway key stays in the owner-only settings file on the Pi. The bridge opens no inbound listener and sends no analytics. Diagnostics go to the local system journal.
+
+Review the [install hook](scripts/fpp_install.sh), [service definition](scripts/fpp-dmx-web-override.service), or [privacy disclosure](pluginInfo.json).
+
 ## Standalone Pi OS
 
 Run the binary matching `dpkg --print-architecture` as your normal user. Use `dmx-web-override-bridge-arm64` for `arm64` or `dmx-web-override-bridge-armv7` for `armhf`.
