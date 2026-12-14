@@ -37,6 +37,10 @@
       {
         "kind": "service",
         "what": "Installs the bridge executable in /usr/local/bin and creates a private settings directory."
+      },
+      {
+        "kind": "core-settings",
+        "what": "Install or update backs up /boot/firmware/config.txt and enables UART3 on free Pi 4 GPIO4/5. Reboot required. Overlay stays after uninstall."
       }
     ],
     "closedCode": false,

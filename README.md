@@ -5,13 +5,19 @@ Bench build for FPP 10 on Raspberry Pi 4 (armhf or arm64). Two M5Stack U183 modu
 ## Pi setup
 
 1. Follow the [assembly and wiring guide](https://github.com/NineFingersDesignLLC/Pi4-Dual-DMX-Enclosure/blob/main/Assembly_and_Wiring.md). Check your module revision. Connect F48 to IN (UART0 RX, GPIO15, header 10) and OUT (UART3 TX, GPIO4, header 7) to a test fixture.
-2. Make sure both hardware UARTs are available. Typical Pi 4 boot configuration uses enable_uart=1, dtoverlay=disable-bt and dtoverlay=uart3 on separate lines. Disabling Bluetooth frees UART0 and disables onboard Bluetooth. Disable the serial login console and release competing FPP serial outputs. Reboot after overlay changes. The plugin does not modify boot settings. Device numbers can vary. Verify the actual ports before enabling output.
-3. In FPP Developer UI, Content Setup → Plugin Manager, install from this URL
+2. If already installed, use **Plugin Manager → Installed → DMX Web Override Bridge → Check for Update → Update**. Otherwise use the Developer UI level once for **Content Setup → Plugin Manager** to install the unlisted plugin from this URL. Switch back to Basic afterward.
 
 https://raw.githubusercontent.com/NineFingersDesignLLC/fpp-dmx-web-override/main/pluginInfo.json
 
-4. Refresh and open Status/Control → DMX Web Override Bridge. Pick the two ports, leave Advanced settings collapsed for the shared development service and enter only the absolute DMX channel ranges visitors may control. Save. The service reads direct.json in the plugin configuration directory. Older bridge.json credentials are ignored. Saving a change can briefly interrupt output.
+3. Installation automatically checks for UART3 on Pi 4 Model B. Read the installation result. If enabled, reboot the **whole Pi** through FPP between shows. No SSH or manual boot edit is needed on a stock compatible setup. The installer never reboots automatically.
+4. Refresh and open Status/Control → DMX Web Override Bridge. Verify the automatically selected UART0 input and UART3 output, leave Advanced settings collapsed for the shared development service and enter only the absolute DMX channel ranges visitors may control. Save. The service reads direct.json in the plugin configuration directory. Older bridge.json credentials are ignored. Saving a change can briefly interrupt output.
 5. Feed continuous 512-slot DMX with start code 0. Verify the show controls the fixture before testing web commands. With the beam directed into an empty test area, start the 15-minute override and change one permitted dimmer. Check an excluded channel stays under F48 control. Return to schedule and verify show values resume. Manually started playback alone does not enable web access.
+
+## Boot changes and recovery
+
+Install and Update check the device model, pinctrl, visible GPIO claims and common overlay conflicts. Software cannot detect all external wiring or dormant cape assignments. Reserve GPIO4 and GPIO5 before installation. A conflict or unavailable boot file skips automatic setup. Review the install log, resolve the conflict and use Reinstall to retry. Existing UART3 settings are preserved. UART0, Bluetooth and F48 settings are left alone.
+
+The installer saves a verified copy beside /boot/firmware/config.txt as config.txt.dmx-backup (a unique suffix protects older backups). It appends one marked Pi 4 block. Uninstall keeps the overlay so upgrades and other serial users retain it. To undo it, remove only the BEGIN through END fpp-dmx-web-override UART3 block from the boot file and reboot. Avoid restoring a stale backup over later changes.
 
 ## Service selection
 

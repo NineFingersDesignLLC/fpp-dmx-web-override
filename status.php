@@ -128,9 +128,22 @@ $until = (int)($config['OverrideUntil'] ?? 0);
 <p class="alert alert-danger" role="alert"><?= dmxBridgeEscape($error) ?></p>
 <?php } ?>
 <p>Pi 4 · Direct DMX · 512 channels. Connect the show controller to DMX IN and the fixtures to DMX OUT. Use two separate U183 modules.</p>
-<?php $ports = glob('/dev/ttyAMA[0-9]*') ?: []; ?>
-<?php if (count($ports)<2) { ?>
-<p class="alert alert-warning">Detected <?= count($ports) ?> of 2 required serial ports. If UART3 is missing on Pi 4, check for <code>dtoverlay=uart3</code> in the active boot configuration, reboot after changes and refresh this page. See the <a href="https://github.com/NineFingersDesignLLC/fpp-dmx-web-override#pi-setup">Pi setup guide</a>.</p>
+<?php
+$ports = glob('/dev/ttyAMA[0-9]*') ?: [];
+$dmxDetected = [];
+foreach ($ports as $dmxPort) {
+    $dmxNode = basename((string)realpath('/sys/class/tty/'.basename($dmxPort).'/device/of_node'));
+    if (substr($dmxNode, -6) === '201000') $dmxDetected['Input'] = $dmxPort;
+    if (substr($dmxNode, -6) === '201600') $dmxDetected['Output'] = $dmxPort;
+}
+$dmxSetupFile = '/run/fpp-dmx-web-override-setup.txt';
+if (count($dmxDetected) < 2) { ?>
+<p class="alert alert-warning" role="alert">
+<?= dmxBridgeEscape(is_readable($dmxSetupFile) ? trim(file_get_contents($dmxSetupFile)) : 'Standard UART0 and UART3 could not both be identified. Check the installation log and pin assignments.') ?>
+<br>Detected <?= count($ports) ?> serial port(s). A full Pi reboot is required after enabling UART3. Restarting FPPD alone will not apply boot changes.
+</p>
+<?php } else { ?>
+<p class="alert alert-success">UART0 and UART3 detected. Verify the selected ports match your wiring before saving.</p>
 <?php } ?>
 <form method="post" class="mb-4">
 <?php foreach (['Input'=>'DMX IN from the show controller', 'Output'=>'DMX OUT to fixtures'] as $side=>$title) { ?>
@@ -142,7 +155,7 @@ $until = (int)($config['OverrideUntil'] ?? 0);
     $node = basename((string)realpath('/sys/class/tty/'.basename($port).'/device/of_node'));
     $hint = substr($node,-6) === ('201000') ? ' — UART0, GPIO14/15' : (substr($node,-6) === ('201600') ? ' — UART3, GPIO4/5' : '');
 ?>
-<option value="<?= dmxBridgeEscape($port) ?>" <?= ($config[$side] ?? '')===$port?'selected':'' ?>><?= dmxBridgeEscape($port.$hint) ?></option>
+<option value="<?= dmxBridgeEscape($port) ?>" <?= ($config[$side] ?? $dmxDetected[$side] ?? '')===$port?'selected':'' ?>><?= dmxBridgeEscape($port.$hint) ?></option>
 <?php } ?>
 </select>
 <div id="hint<?= $side ?>">Detected ports do not confirm module wiring.

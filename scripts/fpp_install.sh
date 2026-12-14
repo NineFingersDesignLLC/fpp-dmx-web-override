@@ -14,6 +14,12 @@ if [[ $EUID != 0 ]]; then admin=(sudo); fi
 "${admin[@]}" install -d -m 0700 -o fpp -g fpp /home/fpp/media/config/plugin.fpp-dmx-web-override
 "${admin[@]}" install -m 0755 "$plugin_dir/bin/$binary" /usr/local/bin/dmx-web-override-bridge
 "${admin[@]}" install -m 0644 "$plugin_dir/scripts/fpp-dmx-web-override.service" /etc/systemd/system/
+# Run the hardware check on installs and upgrades, never on page views.
+if ! result=$("${admin[@]}" /usr/bin/python3 -I "$plugin_dir/scripts/setup_uart.py"); then
+    result="Unable to run automatic UART setup. Check Python 3 and the install log."
+fi
+printf '%s\n' "$result" | "${admin[@]}" tee /run/fpp-dmx-web-override-setup.txt
+"${admin[@]}" chmod 0644 /run/fpp-dmx-web-override-setup.txt
 "${admin[@]}" systemctl daemon-reload
 "${admin[@]}" systemctl enable fpp-dmx-web-override.service
 "${admin[@]}" systemctl restart fpp-dmx-web-override.service
