@@ -44,16 +44,21 @@ function dmxBridgeSave($path, $config)
 
 function dmxBridgeValidate($config)
 {
-    if (!filter_var($config['IP'], FILTER_VALIDATE_IP, FILTER_FLAG_IPV4)) {
-        throw new RuntimeException('Enter an IPv4 gateway address.');
+    foreach (['Input','Output'] as $field) {
+        if (!preg_match('~^/dev/ttyAMA[0-9]{1,2}$~D', $config[$field]) || !file_exists($config[$field])) {
+            throw new RuntimeException('Select an available Pi UART for each module.');
+        }
+    }
+    if ($config['Input'] === $config['Output']) {
+        throw new RuntimeException('Choose different input and output ports.');
     }
     $worker = parse_url($config['Worker']);
     if (!filter_var($config['Worker'], FILTER_VALIDATE_URL)
         || ($worker['scheme'] ?? '') !== 'https' || isset($worker['user']) || isset($worker['pass'])) {
         throw new RuntimeException('Enter an HTTPS Worker URL without credentials.');
     }
-    if (!preg_match('/\A[0-9a-fA-F]{64}\z/', $config['Key'])) {
-        throw new RuntimeException('Enter the gateway’s 64-character key.');
+    if (trim($worker['path'] ?? '', '/') !== '' || isset($worker['query']) || isset($worker['fragment'])) {
+        throw new RuntimeException('Use the HTTPS hostname only.');
     }
     foreach (explode(',', $config['Ranges']) as $range) {
         if (!preg_match('/\A\s*(\d{1,3})\s*-\s*(\d{1,3})\s*\z/', $range, $bounds)
@@ -63,7 +68,7 @@ function dmxBridgeValidate($config)
     }
 }
 
-$configPath = '/home/fpp/media/config/plugin.fpp-dmx-web-override/bridge.json';
+$configPath = '/home/fpp/media/config/plugin.fpp-dmx-web-override/direct.json';
 $config = is_file($configPath) ? json_decode((string)file_get_contents($configPath), true) : [];
 $config = is_array($config) ? $config : [];
 $message = '';
@@ -83,26 +88,22 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
         $action = dmxBridgeField('bridgeAction');
         $next = $config;
         if ($action === 'save') {
-            $ip = dmxBridgeField('gatewayIP');
-            $key = dmxBridgeField('gatewayKey');
-            if ($key === '' && $ip === ($config['IP'] ?? '')) {
-                $key = $config['Key'] ?? '';
-            }
             $next = [
-                'IP' => $ip,
+                'Input' => dmxBridgeField('Input'),
+                'Output' => dmxBridgeField('Output'),
                 'Worker' => dmxBridgeField('workerURL'),
-                'Key' => $key,
+
                 'Ranges' => dmxBridgeField('channelRanges'),
                 'OverrideUntil' => (int)($config['OverrideUntil'] ?? 0),
             ];
-            $message = 'Settings saved. The bridge will reload them automatically.';
+            $message = 'Settings saved. The bridge reloads automatically. Verify output with a fixture before use.';
         } elseif ($action === 'test' || $action === 'schedule') {
             $next['OverrideUntil'] = $action === 'test' ? time() + 900 : 0;
             $message = $action === 'test' ? 'Test override enabled for 15 minutes.' : 'Returned to the FPP show schedule.';
         } else {
             throw new RuntimeException('Unknown bridge action.');
         }
-        dmxBridgeValidate($next + ['IP' => '', 'Worker' => '', 'Key' => '', 'Ranges' => '']);
+        dmxBridgeValidate($next + ['Input' => '', 'Worker' => '', 'Output' => '', 'Ranges' => '']);
         dmxBridgeSave($configPath, $next);
         $config = $next;
     } catch (RuntimeException $exception) {
@@ -123,19 +124,29 @@ $until = (int)($config['OverrideUntil'] ?? 0);
 <?php if ($error !== '') { ?>
 <p class="alert alert-danger" role="alert"><?= dmxBridgeEscape($error) ?></p>
 <?php } ?>
-<p>Connect one ESP32 gateway. Stop any Windows bridge using the same gateway before testing.</p>
+<p>Pi 4 · Direct DMX · 512 channels. Connect the show controller to DMX IN and the fixtures to DMX OUT. Use two separate U183 modules.</p>
+<?php $ports = glob('/dev/ttyAMA[0-9]*') ?: []; ?>
+<?php if (count($ports)<2) { ?>
+<p class="alert alert-warning">Two UARTs are required. Check the Pi UART overlays and reboot before saving. See the <a href="https://github.com/NineFingersDesignLLC/fpp-dmx-web-override#pi-setup">Pi setup guide</a>.</p>
+<?php } ?>
 <form method="post" class="mb-4">
-    <div class="mb-3">
-        <label class="fw-bold" for="gateway-ip">Gateway IPv4 address</label>
-        <input class="form-control" id="gateway-ip" name="gatewayIP" required maxlength="15"
-               aria-describedby="gateway-ip-hint" placeholder="e.g. 192.168.1.42"
-               value="<?= dmxBridgeEscape($config['IP'] ?? '') ?>">
-        <div id="gateway-ip-hint" class="mt-1">
-            Enter the local IP of the ESP32 connected to your DMX line. Use the four numbers only, without a port.
-            <br><strong>Where to find it</strong> &mdash; Run Gateway Finder on the show network or check your router’s connected devices.
-            Match the ESP32 device ID. The Pi and the router have their own addresses.
-        </div>
-    </div>
+<?php foreach (['Input'=>'DMX IN from the show controller', 'Output'=>'DMX OUT to fixtures'] as $side=>$title) { ?>
+<div class="mb-3">
+<label class="fw-bold" for="dmx<?= $side ?>"><?= $title ?></label>
+<select id="dmx<?= $side ?>" name="<?= $side ?>" class="form-control" required aria-describedby="hint<?= $side ?>">
+<option value="">Choose a Pi serial port</option>
+<?php foreach ($ports as $port) {
+    $node = basename((string)realpath('/sys/class/tty/'.basename($port).'/device/of_node'));
+    $hint = substr($node,-6) === ('201000') ? ' — UART0, GPIO14/15' : (substr($node,-6) === ('201600') ? ' — UART3, GPIO4/5' : '');
+?>
+<option value="<?= dmxBridgeEscape($port) ?>" <?= ($config[$side] ?? '')===$port?'selected':'' ?>><?= dmxBridgeEscape($port.$hint) ?></option>
+<?php } ?>
+</select>
+<div id="hint<?= $side ?>">Choose the port matching the module wiring from the detected list.
+<?= $side==='Input'?'Use UART0 RX on GPIO15, physical pin 10.':'Use UART3 TX on GPIO4, physical pin 7.' ?>
+Check the wiring guide if the port has no UART label. Do not assign this port to another FPP output.</div>
+</div>
+<?php } ?>
     <div class="mb-3">
         <label class="fw-bold" for="worker-url">Cloudflare Worker URL</label>
         <input class="form-control" id="worker-url" name="workerURL" type="url" required maxlength="512"
@@ -146,18 +157,6 @@ $until = (int)($config['OverrideUntil'] ?? 0);
             The bridge adds <code>/api/spotlight</code> automatically.
             <br><strong>Where to find it</strong> &mdash; Copy the Worker URL from your Windows bridge or open your visitor page
             and copy the address up to the first slash after the hostname. Omit page paths, PINs and query strings.
-        </div>
-    </div>
-    <div class="mb-3">
-        <label class="fw-bold" for="gateway-key">Gateway key (OTA key)</label>
-        <input class="form-control" id="gateway-key" name="gatewayKey" type="password"
-               autocomplete="new-password" pattern="[0-9a-fA-F]{64}" aria-describedby="gateway-key-hint">
-        <div id="gateway-key-hint" class="mt-1">
-            Paste the ESP32’s private 64-character key (0–9 and A–F). This key signs commands. Your admin PIN is separate.
-            <br><strong>Where to find it</strong> &mdash; Use your saved OTA key or connect the ESP32 to your computer by USB.
-            In Arduino IDE, select its port, open Serial Monitor at 115200 baud and send uppercase <strong>O</strong> (the letter).
-            Copy all 64 characters without timestamps or spaces. Keep the key private.
-            <br><strong><?= !empty($config['Key']) ? 'Key saved. Leave blank to keep it for the same IP. Enter the key again if the IP changes.' : 'No key saved. Enter the key before saving.' ?></strong>
         </div>
     </div>
     <div class="mb-3">
@@ -182,8 +181,9 @@ $until = (int)($config['OverrideUntil'] ?? 0);
 <?php } else { ?>
 <p>The bridge follows scheduled FPP playlists.</p>
 <?php } ?>
-<p>Save settings first. A test lets visitors control allowed channels outside scheduled playback for 15 minutes. Return to the show schedule to end it early.</p>
+<p>Save settings first. Full 512-channel show input is required even during a test. A test lets visitors control allowed channels outside scheduled playback for 15 minutes. Return to the show schedule to end it early.</p>
 <form method="post">
     <button class="btn btn-secondary" name="bridgeAction" value="test">Start 15-minute test override</button>
     <button class="btn btn-secondary" name="bridgeAction" value="schedule">Return to show schedule</button>
 </form>
+

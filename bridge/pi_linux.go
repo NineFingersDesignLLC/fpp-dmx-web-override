@@ -1,171 +1,192 @@
 package main
 
 import (
-	"bufio"
 	"context"
-	"encoding/hex"
-	"encoding/json"
 	"errors"
-	"flag"
 	"fmt"
-	"net"
-	"net/url"
+	"io"
+	"log"
 	"os"
-	"os/exec"
-	"os/signal"
-	"path/filepath"
-	"strings"
 	"syscall"
+	"time"
+	"unsafe"
 )
 
-type settings struct {
-	IP, Worker, Key, Ranges string
-	OverrideUntil           int64 `json:",omitempty"`
+// Linux termios2 on ARM, ARM64 and amd64. BOTHER selects exact DMX speed.
+type term2 struct {
+	in, out, control, local uint32
+	line                    byte
+	cc                      [19]byte
+	rx, tx                  uint32
 }
 
-func main() {
-	if err := runPi(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
-}
-
-func runPi() error {
-	flags := flag.NewFlagSet("dmx-web-override-bridge", flag.ContinueOnError)
-	fpp := flags.Bool("fpp", false, "follow scheduled playback on local Falcon Player")
-	configPath := flags.String("config", "", "path to a private bridge settings file")
-	if err := flags.Parse(os.Args[1:]); err != nil {
-		return err
-	}
-	if flags.NArg() != 1 || (flags.Arg(0) != "setup" && flags.Arg(0) != "run") {
-		return errors.New("Usage: dmx-web-override-bridge [-config FILE] setup | run")
-	}
-	path := *configPath
-	if path == "" {
-		dir, err := os.UserConfigDir()
-		if err != nil {
-			return err
+func ioctl(fd int, op, arg uintptr) error {
+	for {
+		_, _, e := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), op, arg)
+		if e == 0 {
+			return nil
 		}
-		path = filepath.Join(dir, "dmx-web-override", "bridge.json")
-	}
-	if flags.Arg(0) == "setup" {
-		return setupPi(filepath.Dir(path), path)
-	}
-	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer cancel()
-	if *fpp {
-		runFPP(ctx, path)
-		return nil
-	}
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return fmt.Errorf("run setup first: %w", err)
-	}
-	config, err := decodeSettings(data)
-	if err != nil {
-		return err
-	}
-	address, key, allowed, err := config.validate()
-	if err != nil {
-		return err
-	}
-	runScheduledBridge(ctx, address, key, allowed, cloudSchedule())
-	return nil
-}
-
-func decodeSettings(data []byte) (settings, error) {
-	var config settings
-	if err := json.Unmarshal(data, &config); err != nil {
-		return config, errors.New("Invalid bridge settings")
-	}
-	return config, nil
-}
-
-func (config settings) validate() (string, []byte, channelMask, error) {
-	ip := net.ParseIP(config.IP)
-	if ip == nil || ip.To4() == nil {
-		return "", nil, channelMask{}, errors.New("Gateway IP must be IPv4")
-	}
-	endpoint, err := url.Parse(config.Worker)
-	if err != nil || endpoint.Scheme != "https" || endpoint.Hostname() == "" || endpoint.User != nil {
-		return "", nil, channelMask{}, errors.New("Enter the HTTPS Cloudflare Worker URL")
-	}
-	key, err := hex.DecodeString(config.Key)
-	if err != nil || len(key) != 32 {
-		return "", nil, channelMask{}, errors.New("The OTA key must contain 64 hex characters")
-	}
-	allowed, err := parseRanges(config.Ranges)
-	if err != nil {
-		return "", nil, channelMask{}, err
-	}
-	endpoint.Path, endpoint.RawPath, endpoint.RawQuery, endpoint.Fragment = "/api/spotlight", "", "", ""
-	stateURL = endpoint.String()
-	return net.JoinHostPort(ip.String(), "3232"), key, allowed, nil
-}
-
-func setupPi(dir, path string) error {
-	terminal, err := os.OpenFile("/dev/tty", os.O_RDWR, 0)
-	if err != nil {
-		return errors.New("Open a terminal or SSH session to run setup")
-	}
-	defer terminal.Close()
-	reader := bufio.NewScanner(terminal)
-	prompt := func(label, fallback string) string {
-		fmt.Fprintf(terminal, "%s [%s]: ", label, fallback)
-		if !reader.Scan() {
-			return ""
+		if e != syscall.EINTR {
+			return e
 		}
-		if text := strings.TrimSpace(reader.Text()); text != "" {
-			return text
+	}
+}
+func uart(path string, rx bool) (*os.File, error) {
+	fd, e := syscall.Open(path, syscall.O_RDWR|syscall.O_NOCTTY|syscall.O_NONBLOCK|syscall.O_CLOEXEC, 0)
+	if e != nil {
+		return nil, e
+	}
+	fail := func(e error) (*os.File, error) { syscall.Close(fd); return nil, fmt.Errorf("%s: %w", path, e) }
+	if e = syscall.Flock(fd, syscall.LOCK_EX|syscall.LOCK_NB); e != nil {
+		return fail(e)
+	}
+	t := term2{control: 0x1000 | syscall.CS8 | syscall.CSTOPB | syscall.CLOCAL | syscall.CREAD, rx: 250000, tx: 250000}
+	if rx {
+		t.in = syscall.PARMRK | syscall.INPCK
+	}
+	t.cc[syscall.VMIN] = 1
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), 0x402c542b, uintptr(unsafe.Pointer(&t))); errno != 0 {
+		return fail(errno)
+	}
+	if _, _, errno := syscall.Syscall(syscall.SYS_IOCTL, uintptr(fd), 0x802c542a, uintptr(unsafe.Pointer(&t))); errno != 0 {
+		return fail(errno)
+	}
+	if t.rx != 250000 || t.tx != 250000 || t.control&syscall.CSTOPB == 0 {
+		return fail(errors.New("250000 8N2 unavailable"))
+	}
+	if e = ioctl(fd, 0x540b, 2); e != nil {
+		return fail(e)
+	}
+	return os.NewFile(uintptr(fd), path), nil
+}
+
+type frame [513]byte
+type decoder struct {
+	data    frame
+	n, mark int
+	sync    bool
+}
+
+// PARMRK escapes FF as FF FF and BREAK as FF 00 00.
+// Accept full, zero-start-code universes only. Resync on each break.
+func (d *decoder) feed(b byte) bool {
+	switch d.mark {
+	case 0:
+		if b == 255 {
+			d.mark = 1
+			return false
 		}
-		return fallback
+	case 1:
+		if b == 0 {
+			d.mark = 2
+			return false
+		}
+		d.mark = 0
+		if b != 255 {
+			d.sync = false
+			return false
+		}
+	case 2:
+		d.mark = 0
+		d.sync = b == 0
+		d.n = 0
+		return false
 	}
-	config := settings{
-		IP:     prompt("Gateway IP", ""),
-		Worker: prompt("Worker URL", ""),
-		Ranges: prompt("Allowed DMX ranges (example 154-160,172-180)", ""),
+	if !d.sync {
+		return false
 	}
-	changeEcho := func(mode string) error {
-		cmd := exec.Command("stty", mode)
-		cmd.Stdin = terminal
-		return cmd.Run()
+	d.data[d.n] = b
+	d.n++
+	if d.n == 513 {
+		d.sync = false
+		return d.data[0] == 0
 	}
-	if err := changeEcho("-echo"); err != nil {
-		return errors.New("Could not hide key entry")
+	return false
+}
+func merge(f frame, q *cue, now time.Time) frame {
+	if q != nil && now.Before(q.until) {
+		for i := 1; i <= 512; i++ {
+			if q.slots.mask.contains(i) {
+				f[i] = q.slots.values[i-1]
+			}
+		}
 	}
-	defer changeEcho("echo")
-	fmt.Fprint(terminal, "Paste OTA key (hidden): ")
-	if reader.Scan() {
-		config.Key = strings.TrimSpace(reader.Text())
+	return f
+}
+func send(out *os.File, f frame) error {
+	fd := int(out.Fd())
+	if e := ioctl(fd, 0x5427, 0); e != nil {
+		return e
 	}
-	restoreErr := changeEcho("echo")
-	fmt.Fprintln(terminal)
-	if restoreErr != nil {
-		return restoreErr
+	time.Sleep(150 * time.Microsecond)
+	if e := ioctl(fd, 0x5428, 0); e != nil {
+		return e
 	}
-	_, _, _, err = config.validate()
-	if err != nil {
-		return err
+	time.Sleep(20 * time.Microsecond)
+	n, e := out.Write(f[:])
+	if e != nil {
+		return e
 	}
-	if err := os.MkdirAll(dir, 0700); err != nil {
-		return err
+	if n != len(f) {
+		return io.ErrShortWrite
 	}
-	file, err := os.CreateTemp(dir, "bridge-*.tmp")
-	if err != nil {
-		return err
+	return ioctl(fd, 0x5409, 1)
+}
+func run(ctx context.Context, path string, c settings) error {
+	in, e := uart(c.Input, true)
+	if e != nil {
+		return e
 	}
-	defer os.Remove(file.Name())
-	writeErr := json.NewEncoder(file).Encode(config)
-	closeErr := file.Close()
-	if writeErr != nil {
-		return writeErr
+	defer in.Close()
+	out, e := uart(c.Output, false)
+	if e != nil {
+		return e
 	}
-	if closeErr != nil {
-		return closeErr
+	defer out.Close()
+	log.Print("Listening on ", c.Input, " sending on ", c.Output)
+	session, cancel := context.WithCancel(ctx)
+	finished := make(chan struct{})
+	go func() { defer close(finished); gate(session, c) }()
+	defer func() { cancel(); <-finished }()
+	frames := make(chan frame, 1)
+	failed := make(chan error, 1)
+	go func() {
+		var buf [2048]byte
+		var d decoder
+		for {
+			n, e := in.Read(buf[:])
+			if e != nil {
+				failed <- e
+				return
+			}
+			for _, b := range buf[:n] {
+				if d.feed(b) {
+					select {
+					case <-frames:
+					default:
+					}
+					frames <- d.data
+				}
+			}
+		}
+	}()
+	check := time.NewTicker(time.Second)
+	defer check.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return nil
+		case e := <-failed:
+			return e
+		case <-check.C:
+			next, e := config(path)
+			if e != nil || next != c {
+				return e
+			}
+		case f := <-frames:
+			if e := send(out, merge(f, active.Load(), time.Now())); e != nil {
+				return e
+			}
+		}
 	}
-	if err := os.Rename(file.Name(), path); err != nil {
-		return err
-	}
-	fmt.Println("Bridge settings saved.")
-	return nil
 }

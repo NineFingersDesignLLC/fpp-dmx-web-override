@@ -1,71 +1,43 @@
 package main
 
 import (
-	"bytes"
 	"context"
 	"log"
 	"net/http"
-	"os"
 	"time"
 )
 
-func fppSchedule() func(context.Context, time.Time) bool {
-	client := &http.Client{Timeout: time.Second}
-	return func(ctx context.Context, _ time.Time) bool {
-		var status struct {
-			Scheduler struct {
-				Status string
-			}
+func gate(ctx context.Context, c settings) {
+	client := &http.Client{Timeout: 600 * time.Millisecond}
+	defer client.CloseIdleConnections()
+	var cancel context.CancelFunc
+	var done chan struct{}
+	release := func() {
+		if cancel != nil {
+			cancel()
+			<-done
+			cancel = nil
 		}
-		err := fetchScheduleJSON(ctx, client, "http://127.0.0.1:32322/fppd/status", &status)
-		return err == nil && status.Scheduler.Status == "playing"
+		active.Store(nil)
 	}
-}
-
-// FPP starts the service before a gateway is configured. The web form replaces
-// the settings atomically. Release the previous connection before using new settings.
-func runFPP(ctx context.Context, path string) {
-	var lastError string
+	defer release()
 	for ctx.Err() == nil {
-		data, err := os.ReadFile(path)
-		if err == nil {
-			err = runFPPConfig(ctx, path, data)
-		}
-		if err != nil && err.Error() != lastError {
-			log.Printf("Waiting for bridge settings: %v", err)
-			lastError = err.Error()
-		} else if err == nil {
-			lastError = ""
+		var status struct{ Scheduler struct{ Status string } }
+		enabled := time.Now().Unix() < c.OverrideUntil || (get(ctx, client, "http://127.0.0.1:32322/fppd/status", &status) == nil && status.Scheduler.Status == "playing")
+		if enabled && cancel == nil {
+			session, stop := context.WithCancel(ctx)
+			cancel = stop
+			done = make(chan struct{})
+			go func() { defer close(done); poll(session, c) }()
+			log.Print("Web controls enabled")
+		} else if !enabled && cancel != nil {
+			release()
+			log.Print("Show pass-through only")
 		}
 		select {
 		case <-ctx.Done():
+			return
 		case <-time.After(time.Second):
 		}
 	}
-}
-
-func runFPPConfig(ctx context.Context, path string, data []byte) error {
-	config, err := decodeSettings(data)
-	if err != nil {
-		return err
-	}
-	address, key, allowed, err := config.validate()
-	if err != nil {
-		return err
-	}
-	session, cancel := context.WithCancel(ctx)
-	defer cancel()
-	scheduled := fppSchedule()
-	runScheduledBridge(session, address, key, allowed, func(ctx context.Context, now time.Time) bool {
-		current, err := os.ReadFile(path)
-		if err != nil || !bytes.Equal(current, data) {
-			cancel()
-			return false
-		}
-		if now.Unix() < config.OverrideUntil {
-			return true
-		}
-		return scheduled(ctx, now)
-	})
-	return nil
 }

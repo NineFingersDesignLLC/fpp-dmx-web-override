@@ -1,7 +1,7 @@
 {
   "repoName": "fpp-dmx-web-override",
   "name": "DMX Web Override Bridge",
-  "description": "Relays web DMX commands to an Ethernet gateway during scheduled FPP playback.",
+  "description": "Pi 4 dual-UART DMX pass-through and scheduled web controls. Full 512-slot input required.",
   "author": "Nine Fingers Design",
   "allowUpdates": 1,
   "homeURL": "https://github.com/NineFingersDesignLLC/fpp-dmx-web-override",
@@ -21,14 +21,8 @@
     "sends": [
       {
         "to": "your configured HTTPS Cloudflare Worker",
-        "what": "DMX control-state requests and connection metadata",
+        "what": "Control-state requests and connection metadata",
         "why": "Fetch visitor controls during scheduled playback or a timed test",
-        "alwaysOn": false
-      },
-      {
-        "to": "your configured Ethernet DMX gateway",
-        "what": "Signed override and release packets with DMX channel masks and values",
-        "why": "Apply allowed visitor controls and return control to the show",
         "alwaysOn": false
       }
     ],
@@ -46,6 +40,6 @@
       }
     ],
     "closedCode": false,
-    "other": "The settings page saves the gateway key and optional test end time on the Pi. The service reads local FPP scheduler status and writes diagnostics to the system journal."
+    "other": "Reads FPP scheduler status locally, receives and transmits DMX on two selected Pi serial ports, stores settings on the Pi and logs service events locally."
   }
 }

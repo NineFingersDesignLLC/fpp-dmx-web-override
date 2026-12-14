@@ -1,64 +1,32 @@
-# DMX Web Override Bridge for Pi 4 / FPP
+# DMX Web Override · Pi 4 direct UART preview
 
-> **Hardware compatibility warning** — The current preview requires an external ESP32 gateway. It cannot drive the XLR modules connected directly to the Pi. Skip this build for a Pi-only installation.
+Bench build for FPP 10 on Raspberry Pi 4 (armhf or arm64). Two M5Stack U183 modules handle the XLR connections. No ESP32, OTA key, Windows relay or separate gateway is used. Physical timing and FPP hardware installation still require verification.
 
-## Pi-only FPP hardware requirement
+## Pi setup
 
-The intended FPP version runs on the Raspberry Pi 4 with two M5Stack U183 modules. Receive show DMX on UART0, apply allowed web overrides locally and transmit DMX on UART3. Preserve show control outside the override. This version must require no external ESP32, gateway IP or ESP32 OTA key. See the [hardware wiring guide](https://github.com/NineFingersDesignLLC/Pi4-Dual-DMX-Enclosure/blob/main/Assembly_and_Wiring.md). Direct UART support is pending.
+1. Follow the [assembly and wiring guide](https://github.com/NineFingersDesignLLC/Pi4-Dual-DMX-Enclosure/blob/main/Assembly_and_Wiring.md). Check your module revision. Connect F48 to IN (UART0 RX, GPIO15, header 10) and OUT (UART3 TX, GPIO4, header 7) to a test fixture.
+2. Make sure both hardware UARTs are available. Typical Pi 4 boot configuration uses enable_uart=1, dtoverlay=disable-bt and dtoverlay=uart3 on separate lines. Disabling Bluetooth frees UART0 and disables onboard Bluetooth. Disable the serial login console and release competing FPP serial outputs. Reboot after overlay changes. The plugin does not modify boot settings. Device numbers can vary. Verify the actual ports before enabling output.
+3. In FPP Developer UI, Content Setup → Plugin Manager, install from this URL
 
-## Existing gateway preview
+https://raw.githubusercontent.com/NineFingersDesignLLC/fpp-dmx-web-override/main/pluginInfo.json
 
-Preview 2 for Raspberry Pi OS and Falcon Player 10 on 32-bit ARMv7 or 64-bit ARM. The Pi runs the laptop bridge role for one Ethernet DMX gateway with firmware that supports the signed channel-mask protocol. Enter the same Worker URL, gateway IP, key, and channel ranges you use with the Windows bridge. Stop the Windows bridge for that gateway before starting the Pi bridge.
+4. Refresh and open Status/Control → DMX Web Override Bridge. Pick the two ports, enter your visitor app HTTPS origin and only the absolute DMX channel ranges visitors may control. Save. The service reads direct.json in the plugin configuration directory. Older bridge.json credentials are ignored. Saving a change can briefly interrupt output.
+5. Feed continuous 512-slot DMX with start code 0. Verify the show controls the fixture before testing web commands. With the beam directed into an empty test area, start the 15-minute override and change one permitted dimmer. Check an excluded channel stays under F48 control. Return to schedule and verify show values resume. Manually started playback alone does not enable web access.
 
-## Install on FPP 10
+## Behavior and limits
 
-In FPP, enable the **Developer** UI level and open **Content Setup → Plugin Manager**. Add the plugin using the [install manifest URL](https://raw.githubusercontent.com/NineFingersDesignLLC/fpp-dmx-web-override/main/pluginInfo.json).
+The Pi buffers complete input frames, forwards the latest one at 250000 baud 8N2 and overlays fresh allowed channels from /api/spotlight during scheduled playback or timed testing. Input continues outside the schedule. Web state older than 1.5 seconds is dropped. Keep Pi time synchronized. Loss of input stops output, so fixtures may hold their last look. There is no physical bypass. A stopped or rebooting Pi interrupts the DMX line. No RDM, short frames or standalone scene generation. Linux scheduling can stretch breaks or drop frames under load. Verify with a scope before show use.
 
-For a manual install, download the [repository ZIP](https://github.com/NineFingersDesignLLC/fpp-dmx-web-override/archive/refs/heads/main.zip). Extract it, rename the extracted folder to `fpp-dmx-web-override`, and copy it to `/home/fpp/media/plugins/`. Run the install hook:
+The installer installs the selected binary and service, runs the bridge as fpp with dialout access and preserves configuration across uninstall. Use Plugin Manager for updates. Inspect journalctl -u fpp-dmx-web-override for serial port errors.
 
-```sh
-cd /home/fpp/media/plugins/fpp-dmx-web-override
-bash scripts/fpp_install.sh
-```
+## Build
 
-After installation, refresh FPP and open **Status/Control → DMX Web Override Bridge**. Enter the gateway IPv4 address, HTTPS Worker URL, 64-character gateway key, and allowed DMX ranges, such as `154-160,172-180`. Click **Save bridge settings**. The background service reloads the configuration automatically. Leave the key field blank to keep the saved key for the same gateway.
-
-The bridge normally follows scheduled FPP playlists. For a bench test, click **Start 15-minute test override** to run outside the schedule. Click **Return to show schedule** to end the test early. The override expires automatically.
-
-## Update through FPP 10
-
-For a Plugin Manager installation, open **Content Setup → Plugin Manager → Installed**. Open the **DMX Web Override Bridge** details and select **Check for Update**. Keep the dialog open and click **Update** when it appears. Older versions hide the shortcut on the card. Review any privacy changes before continuing.
-
-Update between shows. The install hook restarts the bridge and keeps the saved gateway settings. Refresh FPP when it finishes. No SSH or ESP32 firmware update is needed for this change.
-
-The gateway should report a successful signed connection when the scheduled playlist begins. From your phone, take control and move a configured DMX control inside an allowed range. Test Release and confirm the fixture returns to show control. Channels outside the configured ranges stay under the show source.
-
-The uninstall hook stops and removes the service and executable. The settings file is retained for a reinstall. Remove it manually if you intend to erase the saved gateway key.
-
-## Installer privileges and privacy
-
-FPP displays its developer warning for URL installs. The install hook uses elevated privileges to install the executable and enable a systemd service. The running service uses the `fpp` account.
-
-The bridge reads local FPP scheduler status. During scheduled playback it sends HTTPS control-state requests to your configured Worker and signed override or release packets to your configured Ethernet gateway. The gateway key stays in the owner-only settings file on the Pi. The bridge opens no inbound listener and sends no analytics. Diagnostics go to the local system journal.
-
-Review the [install hook](scripts/fpp_install.sh), [service definition](scripts/fpp-dmx-web-override.service), or [privacy disclosure](pluginInfo.json).
-
-## Standalone Pi OS
-
-Run the binary matching `dpkg --print-architecture` as your normal user. Use `dmx-web-override-bridge-arm64` for `arm64` or `dmx-web-override-bridge-armv7` for `armhf`.
+From bridge/ with Go 1.25.5 on Linux
 
 ```sh
-./bin/dmx-web-override-bridge-arm64 setup
-./bin/dmx-web-override-bridge-arm64 run
+export GO111MODULE=off CGO_ENABLED=0
+go test
+go vet
+GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o ../bin/dmx-web-override-bridge-arm64 .
+GOARCH=arm GOARM=7 go build -trimpath -ldflags="-s -w" -o ../bin/dmx-web-override-bridge-armv7 .
 ```
-
-Set weekly hours and the show time zone under **Bridge schedule** in Cloudflare Admin. The bridge checks for schedule edits every 15 minutes and uses the downloaded hours to start and stop locally. If scheduling is disabled in Admin, it runs continuously. Use Ctrl+C to stop the bridge and release the gateway. Standalone settings default to `~/.config/dmx-web-override/bridge.json`.
-
-## Scope
-
-The preview provides an FPP settings page, a standalone setup prompt, one gateway per bridge process, FPP-scheduled playback or Cloudflare-managed weekly hours, channel filtering, and an FPP service and status menu page. It uses the existing Ethernet gateway for physical DMX output. Direct Raspberry Pi UART/XLR output is outside this preview.
-
-## Related repositories
-
-- [Cloudflare and gateway project](https://github.com/NineFingersDesignLLC/DMX-Control)
-- [Windows bridge](https://github.com/NineFingersDesignLLC/dmx-web-override-windows)
