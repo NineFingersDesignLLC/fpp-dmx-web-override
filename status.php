@@ -123,27 +123,56 @@ $until = (int)($config['OverrideUntil'] ?? 0);
 <?php if ($error !== '') { ?>
 <p class="alert alert-danger" role="alert"><?= dmxBridgeEscape($error) ?></p>
 <?php } ?>
-<form method="post" class="mb-3">
-    <div class="mb-2">
-        <label for="gateway-ip">Gateway IPv4 address</label>
+<p>Connect one ESP32 gateway. Stop any Windows bridge using the same gateway before testing.</p>
+<form method="post" class="mb-4">
+    <div class="mb-3">
+        <label class="fw-bold" for="gateway-ip">Gateway IPv4 address</label>
         <input class="form-control" id="gateway-ip" name="gatewayIP" required maxlength="15"
+               aria-describedby="gateway-ip-hint" placeholder="e.g. 192.168.1.42"
                value="<?= dmxBridgeEscape($config['IP'] ?? '') ?>">
+        <div id="gateway-ip-hint" class="mt-1">
+            Enter the local IP of the ESP32 connected to your DMX line. Use the four numbers only, without a port.
+            <br><strong>Where to find it</strong> &mdash; Run Gateway Finder on the show network or check your router’s connected devices.
+            Match the ESP32 device ID. The Pi and the router have their own addresses.
+        </div>
     </div>
-    <div class="mb-2">
-        <label for="worker-url">Cloudflare Worker URL</label>
+    <div class="mb-3">
+        <label class="fw-bold" for="worker-url">Cloudflare Worker URL</label>
         <input class="form-control" id="worker-url" name="workerURL" type="url" required maxlength="512"
+               aria-describedby="worker-url-hint" placeholder="https://your-app.example.com"
                value="<?= dmxBridgeEscape($config['Worker'] ?? '') ?>">
+        <div id="worker-url-hint" class="mt-1">
+            Enter the HTTPS address of the app that supplies your visitor controls. Include only https:// and the hostname.
+            The bridge adds <code>/api/spotlight</code> automatically.
+            <br><strong>Where to find it</strong> &mdash; Copy the Worker URL from your Windows bridge or open your visitor page
+            and copy the address up to the first slash after the hostname. Omit page paths, PINs and query strings.
+        </div>
     </div>
-    <div class="mb-2">
-        <label for="gateway-key">Gateway key</label>
+    <div class="mb-3">
+        <label class="fw-bold" for="gateway-key">Gateway key (OTA key)</label>
         <input class="form-control" id="gateway-key" name="gatewayKey" type="password"
-               autocomplete="new-password" pattern="[0-9a-fA-F]{64}" maxlength="64" aria-describedby="gateway-key-hint">
-        <small id="gateway-key-hint">64 hexadecimal characters. Leave blank to keep the saved key for this gateway.</small>
+               autocomplete="new-password" pattern="[0-9a-fA-F]{64}" aria-describedby="gateway-key-hint">
+        <div id="gateway-key-hint" class="mt-1">
+            Paste the ESP32’s private 64-character key (0–9 and A–F). This key signs commands. Your admin PIN is separate.
+            <br><strong>Where to find it</strong> &mdash; Use your saved OTA key or connect the ESP32 to your computer by USB.
+            In Arduino IDE, select its port, open Serial Monitor at 115200 baud and send uppercase <strong>O</strong> (the letter).
+            Copy all 64 characters without timestamps or spaces. Keep the key private.
+            <br><strong><?= !empty($config['Key']) ? 'Key saved. Leave blank to keep it for the same IP. Enter the key again if the IP changes.' : 'No key saved. Enter the key before saving.' ?></strong>
+        </div>
     </div>
-    <div class="mb-2">
-        <label for="channel-ranges">Allowed DMX channels</label>
+    <div class="mb-3">
+        <label class="fw-bold" for="channel-ranges">Allowed DMX channels</label>
         <input class="form-control" id="channel-ranges" name="channelRanges" required maxlength="4096"
-               placeholder="154-160,172-180" value="<?= dmxBridgeEscape($config['Ranges'] ?? '') ?>">
+               aria-describedby="channel-ranges-hint" placeholder="154-159,172-180"
+               value="<?= dmxBridgeEscape($config['Ranges'] ?? '') ?>">
+        <div id="channel-ranges-hint" class="mt-1">
+            List only the channels visitors may override on this DMX line (1–512). Separate ranges with commas.
+            Use <code>158-158</code> for one channel.
+            <br><strong>Where to find them</strong> &mdash; Check the start address and mode on each fixture’s display.
+            Use its manual’s DMX chart to match each function to the web app’s admin layout.
+            A six-channel fixture starting at 154 uses 154–159. Its fifth slot is channel 158.
+            Enter <code>154-159,172-180</code> to allow both ranges while leaving 160–171 under show control.
+        </div>
     </div>
     <button class="btn btn-primary" name="bridgeAction" value="save">Save bridge settings</button>
 </form>
@@ -153,6 +182,7 @@ $until = (int)($config['OverrideUntil'] ?? 0);
 <?php } else { ?>
 <p>The bridge follows scheduled FPP playlists.</p>
 <?php } ?>
+<p>Save settings first. A test lets visitors control allowed channels outside scheduled playback for 15 minutes. Return to the show schedule to end it early.</p>
 <form method="post">
     <button class="btn btn-secondary" name="bridgeAction" value="test">Start 15-minute test override</button>
     <button class="btn btn-secondary" name="bridgeAction" value="schedule">Return to show schedule</button>
