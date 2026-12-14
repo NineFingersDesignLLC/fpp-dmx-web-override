@@ -15,5 +15,37 @@
       "sha": ""
     }
   ],
-  "bugURL": "https://github.com/NineFingersDesignLLC/fpp-dmx-web-override/issues"
+  "bugURL": "https://github.com/NineFingersDesignLLC/fpp-dmx-web-override/issues",
+  "privacy": {
+    "summary": "Relays web DMX controls to your configured Ethernet gateway during scheduled FPP playback.",
+    "sends": [
+      {
+        "to": "your configured HTTPS Cloudflare Worker",
+        "what": "DMX control-state requests and connection metadata",
+        "why": "Fetch visitor controls during scheduled playback",
+        "alwaysOn": false
+      },
+      {
+        "to": "your configured Ethernet DMX gateway",
+        "what": "Signed override and release packets with DMX channel masks and values",
+        "why": "Apply allowed visitor controls and return control to the show",
+        "alwaysOn": false
+      }
+    ],
+    "collects": [],
+    "sensors": [],
+    "remoteAccess": "none",
+    "systemChanges": [
+      {
+        "kind": "service",
+        "what": "Installs and enables fpp-dmx-web-override.service. The service runs as the fpp user."
+      },
+      {
+        "kind": "service",
+        "what": "Installs the bridge executable in /usr/local/bin and creates a private settings directory."
+      }
+    ],
+    "closedCode": false,
+    "other": "The bridge reads local FPP scheduler status and writes diagnostics to the system journal. The key and settings are stored on the Pi."
+  }
 }
