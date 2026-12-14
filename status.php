@@ -153,9 +153,9 @@ Check the wiring guide if the port has no UART label. Do not assign this port to
                aria-describedby="worker-url-hint" placeholder="https://your-app.example.com"
                value="<?= dmxBridgeEscape($config['Worker'] ?? '') ?>">
         <div id="worker-url-hint" class="mt-1">
-            Enter the HTTPS address of the app that supplies your visitor controls. Include only https:// and the hostname.
+            The Raspberry Pi connects directly to your Cloudflare Worker. Enter only https:// and the hostname.
             The bridge adds <code>/api/spotlight</code> automatically.
-            <br><strong>Where to find it</strong> &mdash; Copy the Worker URL from your Windows bridge or open your visitor page
+            <br><strong>Where to find it</strong> &mdash; Open the visitor controls on your phone
             and copy the address up to the first slash after the hostname. Omit page paths, PINs and query strings.
         </div>
     </div>
