@@ -3,7 +3,7 @@
   "name": "DMX Web Override Bridge",
   "description": "Relays web DMX commands to an Ethernet gateway during scheduled FPP playback.",
   "author": "Nine Fingers Design",
-  "allowUpdates": 0,
+  "allowUpdates": 1,
   "homeURL": "https://github.com/NineFingersDesignLLC/fpp-dmx-web-override",
   "srcURL": "https://github.com/NineFingersDesignLLC/fpp-dmx-web-override.git",
   "documentation": "https://github.com/NineFingersDesignLLC/fpp-dmx-web-override/blob/main/README.md",
