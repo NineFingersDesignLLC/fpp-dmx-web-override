@@ -1,5 +1,13 @@
 # DMX Web Override Bridge for Pi 4 / FPP
 
+> **Hardware compatibility warning** — The current preview requires an external ESP32 gateway. It cannot drive the XLR modules connected directly to the Pi. Skip this build for a Pi-only installation.
+
+## Pi-only FPP hardware requirement
+
+The intended FPP version runs on the Raspberry Pi 4 with two M5Stack U183 modules. Receive show DMX on UART0, apply allowed web overrides locally and transmit DMX on UART3. Preserve show control outside the override. This version must require no external ESP32, gateway IP or ESP32 OTA key. See the [hardware wiring guide](https://github.com/NineFingersDesignLLC/Pi4-Dual-DMX-Enclosure/blob/main/Assembly_and_Wiring.md). Direct UART support is pending.
+
+## Existing gateway preview
+
 Preview 2 for Raspberry Pi OS and Falcon Player 10 on 32-bit ARMv7 or 64-bit ARM. The Pi runs the laptop bridge role for one Ethernet DMX gateway with firmware that supports the signed channel-mask protocol. Enter the same Worker URL, gateway IP, key, and channel ranges you use with the Windows bridge. Stop the Windows bridge for that gateway before starting the Pi bridge.
 
 ## Install on FPP 10
