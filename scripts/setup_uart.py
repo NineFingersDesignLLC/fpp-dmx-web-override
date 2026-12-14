@@ -1,4 +1,6 @@
 """Install-time Pi 4 boot configuration. Never run from an HTTP request."""
+import fcntl
+import struct
 import os
 import re
 import subprocess
@@ -55,21 +57,32 @@ def configure(path, model, pins, claimed, active):
     return f"UART3 enabled. Backup saved as {backup.name}. "
 
 
-def claimed_pins(report):
-    """Named but unrequested pins appear as gpio-516 (GPIO4) without a consumer."""
-    claimed = set()
-    for line in report.splitlines():
-        row = re.match(r"\s*gpio-(\d+)\s+\(([^)]*)\)(.*)", line)
-        if not row:
-            continue
-        number, label, details = row.groups()
-        if "|" not in label and not details.strip() and re.fullmatch(r"\s*GPIO\d+\s*", label):
-            continue
-        named = re.search(r"\bGPIO([45])\b", label.split("|")[0])
-        pin = int(named[1] if named else number)
-        if pin in (4, 5):
-            claimed.add(pin)
-    return claimed
+def line_name(raw):
+    return raw.split(b"\0", 1)[0].decode("utf-8", "replace")
+
+
+def owners(fd):
+    # Linux GPIO v2 GET_LINEINFO. Neither request nor change either line.
+    busy = {}
+    for pin in (4, 5):
+        info = bytearray(256)
+        struct.pack_into("=I", info, 64, pin)
+        fcntl.ioctl(fd, 0xc100b405, info)
+        flags = struct.unpack_from("=Q", info, 72)[0]
+        if flags & 1:  # GPIO_V2_LINE_FLAG_USED, independent of direction
+            busy[pin] = line_name(info[32:64]) or "reserved (no consumer name)"
+    return busy
+
+
+def pi_owners():
+    for device in sorted(Path("/dev").glob("gpiochip[0-9]*")):
+        with device.open("rb", buffering=0) as chip:
+            info = bytearray(68)
+            fcntl.ioctl(chip.fileno(), 0x8044b401, info)
+            label = line_name(info[32:64])
+            if label in ("pinctrl-bcm2711", "pinctrl-bcm2835", "pinctrl-bcm2835-gpio"):
+                return owners(chip.fileno())
+    raise ValueError("Pi 4 GPIO controller not identified. No changes.")
 
 
 def setup():
@@ -78,12 +91,11 @@ def setup():
                  for p in Path("/sys/class/tty").glob("ttyAMA*"))
     pins = subprocess.run(["pinctrl", "get", "4-5"], check=True, timeout=5,
                           capture_output=True, text=True).stdout
-    claimed = set()
-    debug = Path("/sys/kernel/debug/gpio")
-    if debug.is_file():
-        claimed = claimed_pins(debug.read_text())
+    if active:
+        return "UART3 already detected. No boot changes."
+    claimed = pi_owners()
     result = configure(Path("/boot/firmware/config.txt"), model, pins, claimed, active)
-    return result + "\nInstall check: " + " ".join(pins.split()) + "; GPIO claims: " + str(sorted(claimed))
+    return result + "\nInstall check: " + " ".join(pins.split()) + "; GPIO owners: " + (", ".join(f"GPIO{k} = {v}" for k, v in claimed.items()) or "none")
 
 
 if __name__ == "__main__":

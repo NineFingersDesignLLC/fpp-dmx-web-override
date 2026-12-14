@@ -47,10 +47,27 @@ class Setup(unittest.TestCase):
         self.assertEqual(self.path.read_bytes(), STOCK)
         self.assertEqual(self.backup.read_bytes(), b"older")
 
-    def test_gpio_labels_and_consumers(self):
-        from setup_uart import claimed_pins
-        unused = " gpio-516 (GPIO4               )\n gpio-5   (GPIO5     )"
-        self.assertEqual(claimed_pins(unused), set())
-        self.assertEqual(claimed_pins(" gpio-516 (GPIO4 |button ) in hi"), {4})
-        self.assertEqual(claimed_pins(" gpio-5 ( |fan ) out lo"), {5})
-        self.assertEqual(claimed_pins(" gpio-517 (GPIO5 ) in lo"), {5})
+    def test_line_info(self):
+        import struct
+        from setup_uart import owners
+
+        def query(fd, request, info):
+            self.assertEqual(request, 0xc100b405)
+            pin = struct.unpack_from("=I", info, 64)[0]
+            info[:5] = f"GPIO{pin}".encode()
+            struct.pack_into("=Q", info, 72, 4 | int(pin in busy))
+            if pin == 4 and pin in busy:
+                info[32:38] = b"button"
+
+        with patch("setup_uart.fcntl.ioctl", side_effect=query):
+            busy = set()
+            self.assertEqual(owners(9), {})
+            busy = {4, 5}
+            self.assertEqual(owners(9), {4: "button", 5: "reserved (no consumer name)"})
+
+    @patch("setup_uart.fcntl.ioctl", side_effect=OSError)
+    def test_unreadable_gpio(self, ioctl):
+        from setup_uart import owners
+        with self.assertRaises(OSError):
+            owners(9)
+        self.assertFalse(self.backup.exists())
