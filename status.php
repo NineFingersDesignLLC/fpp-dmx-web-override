@@ -60,12 +60,12 @@ function dmxBridgeWorkerOrigin($url)
 
 function dmxBridgeValidate($config)
 {
-    foreach (['Input','Output'] as $field) {
+    foreach (!empty($config['IgnoreInput']) ? ['Output'] : ['Input','Output'] as $field) {
         if (!preg_match('~^/dev/ttyAMA[0-9]{1,2}$~D', $config[$field]) || !file_exists($config[$field])) {
             throw new RuntimeException('Select an available Pi UART for each module.');
         }
     }
-    if ($config['Input'] === $config['Output']) {
+    if (empty($config['IgnoreInput']) && $config['Input'] === $config['Output']) {
         throw new RuntimeException('Choose different input and output ports.');
     }
     dmxBridgeWorkerOrigin($config['Worker']);
@@ -101,6 +101,7 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
             $workerURL = array_key_exists('workerURL', $_POST)
                 ? dmxBridgeField('workerURL') : ($config['Worker'] ?? '');
             $next = [
+                'IgnoreInput' => dmxBridgeField('ignoreInput') === '1',
                 'Input' => dmxBridgeField('Input'),
                 'Output' => dmxBridgeField('Output'),
                 'Worker' => $workerURL === '' ? $dmxDefaultWorker : $workerURL,
@@ -162,7 +163,7 @@ try {
 <?php if ($error !== '') { ?>
 <p class="alert alert-danger" role="alert"><?= dmxBridgeEscape($error) ?></p>
 <?php } ?>
-<p>Pi 4 · Direct DMX · 512 channels. Connect the show controller to DMX IN and the fixtures to DMX OUT. Use two separate U183 modules.</p>
+<p>Pi 4 · Direct DMX · 512 channels. Connect fixtures to DMX OUT. For pass-through, connect the show controller to a separate U183 on DMX IN.</p>
 <?php
 $ports = glob('/dev/ttyAMA[0-9]*') ?: [];
 $dmxDetected = [];
@@ -172,7 +173,7 @@ foreach ($ports as $dmxPort) {
     if (substr($dmxNode, -6) === '201600') $dmxDetected['Output'] = $dmxPort;
 }
 $dmxSetupFile = '/var/lib/fpp-dmx-web-override-setup.txt';
-if (count($dmxDetected) < 2) {
+if (!isset($dmxDetected['Output']) || (empty($config['IgnoreInput']) && !isset($dmxDetected['Input']))) {
     $report = is_readable($dmxSetupFile) ? explode("\n", trim(file_get_contents($dmxSetupFile)), 2) : [];
     $details = $report[1] ?? 'No persistent installation report. Update the plugin or run Reinstall.';
     $bootFile = '/proc/sys/kernel/random/boot_id';
@@ -186,9 +187,14 @@ if (count($dmxDetected) < 2) {
 <br><?= nl2br(dmxBridgeEscape($details)) ?>
 </div>
 <?php } else { ?>
-<p class="alert alert-success">UART0 and UART3 detected. Verify the selected ports match your wiring before saving.</p>
+<p class="alert alert-success">Required UARTs detected. Verify the selected ports match your wiring before saving.</p>
 <?php } ?>
 <form method="post" class="mb-4">
+<div class="mb-3">
+<label class="fw-bold"><input type="checkbox" name="ignoreInput" id="ignoreInput" value="1" <?= !empty($config['IgnoreInput']) ? 'checked' : '' ?>> Ignore XLR input</label>
+<p>Check for web-only operation, even with a controller connected. This stops all show pass-through, including outside scheduled hours. Save to apply. Uncheck and save to restore automatic switching.</p>
+<p>With no input for 250 ms or input ignored, a fresh web command generates 512 channels. All other channels go to zero. Releasing standalone control sends three zero frames and stops. Zero can move fixtures. Check the DMX chart and clear the movement area first.</p>
+</div>
 <?php foreach (['Input'=>'DMX IN from the show controller', 'Output'=>'DMX OUT to fixtures'] as $side=>$title) { ?>
 <div class="mb-3">
 <label class="fw-bold" for="dmx<?= $side ?>"><?= $title ?></label>
@@ -213,10 +219,14 @@ if (count($dmxDetected) < 2) {
     const output = document.getElementById('dmxOutput');
     const warning = document.getElementById('dmxConflict');
     function validatePorts() {
-        const duplicate = input.value !== '' && input.value === output.value;
+        const ignored = document.getElementById('ignoreInput').checked;
+        input.required = !ignored;
+        input.closest('.mb-3').hidden = ignored;
+        const duplicate = !ignored && input.value !== '' && input.value === output.value;
         warning.hidden = !duplicate;
         output.setCustomValidity(duplicate ? warning.textContent : '');
     }
+    document.getElementById('ignoreInput').addEventListener('change', validatePorts);
     input.addEventListener('change', validatePorts);
     output.addEventListener('change', validatePorts);
     validatePorts();
@@ -255,7 +265,7 @@ if (count($dmxDetected) < 2) {
 </form>
 <details id="dmx-view" class="border rounded p-3 my-3">
 <summary class="fw-bold">Live DMX command viewer</summary>
-<p class="mt-2">Read only · Updates twice per second. Save settings first. The show controller must send full 512-channel frames.</p>
+<p class="mt-2">Read only · Updates twice per second. Save settings first. Web only means the Pi is generating DMX independently.</p>
 <div id="dmx-health" class="alert alert-secondary" role="status">Waiting for the local bridge…</div>
 <div id="dmx-counts" class="mb-2"></div>
 <div class="d-flex gap-2 flex-wrap align-items-center mb-2">
@@ -282,11 +292,11 @@ if (count($dmxDetected) < 2) {
    counts.textContent='';rows.replaceChildren();last=prev=rate=null;
  }
  function render(s){
-   const fresh=t=>t>0 && s.Sample>=t && s.Sample-t<1000;
+   const fresh=t=>t>0 && s.Sample>=t && s.Sample-t<250;
    const rx=fresh(s.LastRX),tx=fresh(s.LastTX);
-   health.className='alert '+(rx&&tx?'alert-success':'alert-warning');
-   health.textContent=(rx?'Receiving DMX':fresh(s.LastByte)?'Serial traffic · waiting for a complete DMX frame':'No recent DMX input')+
-    ' · '+(tx?'Sending DMX':'No recent output')+' · Web: '+s.Web;
+   health.className='alert '+(tx?'alert-success':'alert-warning');
+   health.textContent=(s.IgnoreInput?'XLR input ignored':rx?'Receiving DMX':fresh(s.LastByte)?'Serial traffic · waiting for a complete DMX frame':'No recent DMX input')+
+    ' · '+(tx?'Sending DMX · '+(s.Source||''):'No recent output')+' · Web: '+s.Web;
    counts.textContent='Serial bytes '+s.Bytes+' · RX '+s.RX+' frames'+(rate===null?'':' ('+rate+' fps)')+' · TX '+s.TX+' frames · Write failures '+s.Failures;
    const channels=new Set();
    if(range.value==='all'){for(let i=1;i<=512;i++)channels.add(i)}
@@ -303,7 +313,7 @@ if (count($dmxDetected) < 2) {
    list.forEach((i,k)=>{
      const row=rows.children[k],cmd=s.Commands[i];
      row.classList.toggle('table-info',cmd!==undefined);
-     [i,rx?s.Input[i]:'—',cmd===undefined?'—':cmd,tx?s.Output[i]:'—'].forEach((v,j)=>{
+     [i,rx&&i<=(s.InputSlots??512)?s.Input[i]:'—',cmd===undefined?'—':cmd,tx&&i<=(s.OutputSlots??512)?s.Output[i]:'—'].forEach((v,j)=>{
        if(row.cells[j].textContent!==String(v))row.cells[j].textContent=v;
      });
    });
@@ -336,8 +346,9 @@ if (count($dmxDetected) < 2) {
 <?php } else { ?>
 <p>The bridge follows scheduled FPP playlists.</p>
 <?php } ?>
-<p>Save settings first. Full 512-channel show input is required even during a test. A test lets visitors control allowed channels outside scheduled playback for 15 minutes. Return to the show schedule to end it early.</p>
+<p>Save settings first. No show input is needed. Take control on your phone after starting the test. A test lets visitors control allowed channels outside scheduled playback for 15 minutes. Return to the show schedule to end it early.</p>
 <form method="post">
     <button class="btn btn-secondary" name="bridgeAction" value="test">Start 15-minute test override</button>
     <button class="btn btn-secondary" name="bridgeAction" value="schedule">Return to show schedule</button>
 </form>
+

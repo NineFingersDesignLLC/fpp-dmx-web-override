@@ -21,6 +21,7 @@ import (
 type settings struct {
 	Input, Output, Worker, Ranges string
 	OverrideUntil                 int64
+	IgnoreInput                   bool
 }
 type cloudState struct {
 	Mode       string
@@ -41,8 +42,8 @@ func config(path string) (settings, error) {
 	if e != nil {
 		return c, e
 	}
-	if json.Unmarshal(b, &c) != nil || !portRE.MatchString(c.Input) || !portRE.MatchString(c.Output) || c.Input == c.Output {
-		return c, fmt.Errorf("select two distinct Pi UARTs")
+	if json.Unmarshal(b, &c) != nil || !portRE.MatchString(c.Output) || (!c.IgnoreInput && (!portRE.MatchString(c.Input) || c.Input == c.Output)) {
+		return c, fmt.Errorf("select a Pi output UART and a separate input unless ignored")
 	}
 	u, e := url.Parse(c.Worker)
 	if e != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {

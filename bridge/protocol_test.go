@@ -16,7 +16,7 @@ func TestDMX(t *testing.T) {
 			wire = append(wire, 255)
 		}
 	}
-	for _, b := range append([]byte{1, 255, 0, 0, 0, 3, 4}, wire[:len(wire)-1]...) {
+	for _, b := range append([]byte{1, 255, 0, 0, 1, 3, 4}, wire[:len(wire)-1]...) {
 		if d.feed(b) {
 			t.Fatal("early frame")
 		}

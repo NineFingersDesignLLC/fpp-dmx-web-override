@@ -33,7 +33,7 @@ func gate(ctx context.Context, c settings) {
 			log.Print("Web controls enabled")
 		} else if !enabled && cancel != nil {
 			release()
-			log.Print("Show pass-through only")
+			log.Print("Web controls disabled")
 		}
 		select {
 		case <-ctx.Done():

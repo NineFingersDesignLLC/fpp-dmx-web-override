@@ -62,13 +62,13 @@ func uart(path string, rx bool) (*os.File, error) {
 
 type frame [513]byte
 type decoder struct {
-	data    frame
-	n, mark int
-	sync    bool
+	data          frame
+	n, mark, size int
+	sync          bool
 }
 
 // PARMRK escapes FF as FF FF and BREAK as FF 00 00.
-// Accept full, zero-start-code universes only. Resync on each break.
+// A break finalizes a short frame. Full universes complete immediately.
 func (d *decoder) feed(b byte) bool {
 	switch d.mark {
 	case 0:
@@ -88,9 +88,11 @@ func (d *decoder) feed(b byte) bool {
 		}
 	case 2:
 		d.mark = 0
+		complete := b == 0 && d.sync && d.n > 1 && d.data[0] == 0
+		d.size = d.n
 		d.sync = b == 0
 		d.n = 0
-		return false
+		return complete
 	}
 	if !d.sync {
 		return false
@@ -98,6 +100,7 @@ func (d *decoder) feed(b byte) bool {
 	d.data[d.n] = b
 	d.n++
 	if d.n == 513 {
+		d.size = d.n
 		d.sync = false
 		return d.data[0] == 0
 	}
@@ -113,7 +116,7 @@ func merge(f frame, q *cue, now time.Time) frame {
 	}
 	return f
 }
-func send(out *os.File, f frame) error {
+func send(out *os.File, f []byte) error {
 	fd := int(out.Fd())
 	if e := ioctl(fd, 0x5427, 0); e != nil {
 		return e
@@ -133,57 +136,77 @@ func send(out *os.File, f frame) error {
 	return ioctl(fd, 0x5409, 1)
 }
 func run(ctx context.Context, path string, c settings) error {
-	in, e := uart(c.Input, true)
-	if e != nil {
-		return e
+	var in *os.File
+	var e error
+	if !c.IgnoreInput {
+		in, e = uart(c.Input, true)
+		if e != nil {
+			return e
+		}
+		defer in.Close()
 	}
-	defer in.Close()
 	out, e := uart(c.Output, false)
 	if e != nil {
 		return e
 	}
 	defer out.Close()
 	meter.Lock()
-	meter.state = telemetry{Web: "Checking schedule"}
+	meter.state = telemetry{IgnoreInput: c.IgnoreInput, Web: "Checking schedule"}
 	meter.Unlock()
-	log.Print("Listening on ", c.Input, " sending on ", c.Output)
+	log.Print("Sending on ", c.Output, " ignore XLR input=", c.IgnoreInput)
 	session, cancel := context.WithCancel(ctx)
 	finished := make(chan struct{})
 	go func() { defer close(finished); gate(session, c) }()
 	defer func() { cancel(); <-finished }()
-	frames := make(chan frame, 1)
+	frames := make(chan packet, 1)
 	failed := make(chan error, 1)
-	go func() {
-		var buf [2048]byte
-		var d decoder
-		for {
-			n, e := in.Read(buf[:])
-			if e != nil {
-				failed <- e
-				return
-			}
-			meter.Lock()
-			meter.state.Bytes += uint64(n)
-			meter.state.LastByte = time.Now().UnixMilli()
-			meter.Unlock()
-			for _, b := range buf[:n] {
-				if d.feed(b) {
-					meter.Lock()
-					meter.state.RX++
-					meter.state.LastRX = time.Now().UnixMilli()
-					meter.Unlock()
-					select {
-					case <-frames:
-					default:
+	if in != nil {
+		stopped := make(chan struct{})
+		defer func() { in.Close(); <-stopped }()
+		go func() {
+			defer close(stopped)
+			var buf [2048]byte
+			var d decoder
+			for {
+				n, e := in.Read(buf[:])
+				if e != nil {
+					failed <- e
+					return
+				}
+				meter.Lock()
+				meter.state.Bytes += uint64(n)
+				meter.state.LastByte = time.Now().UnixMilli()
+				meter.Unlock()
+				for _, b := range buf[:n] {
+					if d.feed(b) {
+						meter.Lock()
+						meter.state.Input = d.data
+						meter.state.InputSlots = d.size - 1
+						meter.state.RX++
+						meter.state.LastRX = time.Now().UnixMilli()
+						meter.Unlock()
+						select {
+						case <-frames:
+						default:
+						}
+						frames <- packet{d.data, d.size, time.Now()}
 					}
-					frames <- d.data
 				}
 			}
+		}()
+	}
+	var src source
+	defer func() {
+		if err := src.finish(func(b []byte) error { return send(out, b) }); err != nil {
+			log.Print("Clear output: ", err)
 		}
 	}()
+	tick := time.NewTicker(standalonePeriod)
+	defer tick.Stop()
 	check := time.NewTicker(time.Second)
 	defer check.Stop()
 	for {
+		var input *packet
 		select {
 		case <-ctx.Done():
 			return nil
@@ -194,22 +217,34 @@ func run(ctx context.Context, path string, c settings) error {
 			if e != nil || next != c {
 				return e
 			}
+			continue
 		case f := <-frames:
-			merged := merge(f, active.Load(), time.Now())
-			e := send(out, merged)
-			meter.Lock()
-			meter.state.Input = f
-			if e == nil {
-				meter.state.Output = merged
-				meter.state.LastTX = time.Now().UnixMilli()
-				meter.state.TX++
-			} else {
-				meter.state.Failures++
+			input = &f
+		case <-tick.C:
+			select {
+			case f := <-frames:
+				input = &f
+			default:
 			}
-			meter.Unlock()
-			if e != nil {
-				return e
-			}
+		}
+		result, sourceName := src.next(time.Now(), input, active.Load(), c.IgnoreInput)
+		if result.size == 0 {
+			continue
+		}
+		e = send(out, result.data[:result.size])
+		meter.Lock()
+		meter.state.Source = sourceName
+		meter.state.OutputSlots = result.size - 1
+		if e == nil {
+			meter.state.Output = result.data
+			meter.state.LastTX = time.Now().UnixMilli()
+			meter.state.TX++
+		} else {
+			meter.state.Failures++
+		}
+		meter.Unlock()
+		if e != nil {
+			return e
 		}
 	}
 }

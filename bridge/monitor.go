@@ -10,6 +10,9 @@ import (
 )
 
 type telemetry struct {
+	IgnoreInput                      bool
+	Source                           string
+	InputSlots, OutputSlots          int
 	Bytes, RX, TX, Failures          uint64
 	LastByte, LastRX, LastTX, Sample int64
 	Input, Output                    frame
