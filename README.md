@@ -1,5 +1,7 @@
 # DMX Web Override · Pi 4 direct UART preview
 
+[Build requirements and release checks for standalone Pi and FPP](BUILD_REQUIREMENTS.md)
+
 Bench build for FPP 10 on Raspberry Pi 4 (armhf or arm64). Two M5Stack U183 modules handle the XLR connections. No ESP32, OTA key, Windows relay or separate gateway is used. Physical timing and FPP hardware installation still require verification.
 
 ## Pi setup
