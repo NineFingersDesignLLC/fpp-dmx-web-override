@@ -77,6 +77,7 @@ function dmxBridgeValidate($config)
     }
 }
 
+$licenseOrigin = 'https://dmx-web-override-pi.jasonrapp7.workers.dev';
 $dmxDefaultWorker = 'https://dmx-control.jasonrapp7.workers.dev';
 $configPath = '/home/fpp/media/config/plugin.fpp-dmx-web-override/direct.json';
 $config = is_file($configPath) ? json_decode((string)file_get_contents($configPath), true) : [];
@@ -109,6 +110,44 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
                 'Ranges' => dmxBridgeField('channelRanges'),
                 'OverrideUntil' => (int)($config['OverrideUntil'] ?? 0),
             ];
+            $show = dmxBridgeField('licenseShow');
+            if ($show !== '') {
+                if (!preg_match('~^[a-z0-9][a-z0-9-]{2,39}$~D', $show)) {
+                    throw new RuntimeException('Check your licensed show ID.');
+                }
+                $next['Show'] = $show;
+                $next['Worker'] = $licenseOrigin;
+                $code = dmxBridgeField('activation');
+                $keyPath = dirname($configPath) . '/install.key';
+                if (!is_file($keyPath)) {
+                    $oldMask = umask(0077);
+                    try {
+                        if (file_put_contents($keyPath, bin2hex(random_bytes(32)), LOCK_EX) !== 64) {
+                            throw new RuntimeException('Cannot save installation credential.');
+                        }
+                    } finally { umask($oldMask); }
+                }
+                $device = (string)file_get_contents($keyPath);
+                if (!preg_match('/^[0-9a-f]{64}$/D', $device)) throw new RuntimeException('Invalid installation credential.');
+                $next['Device'] = $device;
+                if ($code !== '' || ($config['Show'] ?? '') !== $show || ($config['Device'] ?? '') !== $device) {
+                    dmxBridgeValidate($next);
+                    if ($code === '') throw new RuntimeException('Enter the activation code issued for this show.');
+                    if (!function_exists('curl_init')) throw new RuntimeException('Activation needs PHP cURL.');
+                    $ch = curl_init($licenseOrigin . '/s/' . $show . '/api/activate');
+                    curl_setopt_array($ch, [CURLOPT_POST => true, CURLOPT_RETURNTRANSFER => true,
+                        CURLOPT_TIMEOUT => 10, CURLOPT_FOLLOWLOCATION => false,
+                        CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+                        CURLOPT_POSTFIELDS => json_encode(['code'=>$code,'device'=>$device,'platform'=>'FPP'])]);
+                    $answer = json_decode((string)curl_exec($ch), true);
+                    $status = curl_getinfo($ch,CURLINFO_HTTP_CODE);
+                    curl_close($ch);
+                    if ($status !== 200 || empty($answer['paired'])) throw new RuntimeException('Activation failed. Check network, show ID and code. To move a license, transfer it first.');
+                    $next['OverrideUntil'] = 0;
+                }
+            } elseif (!empty($config['Show']) || dmxBridgeField('activation') !== '') {
+                throw new RuntimeException('Enter the licensed show ID. Clearing the field cannot release a pairing.');
+            }
             $message = 'Settings saved. The bridge reloads automatically. Verify output with a fixture before use.';
         } elseif ($action === 'test' || $action === 'schedule') {
             $next['OverrideUntil'] = $action === 'test' ? time() + 900 : 0;
@@ -143,7 +182,12 @@ try {
     $dmxWorker = is_string($dmxWorker) ? $dmxWorker : '';
 }
 ?>
-<?php if ($dmxOrigin !== null) { ?>
+<?php if (!empty($config['Show'])) {
+    $showLink = $licenseOrigin . '/s/' . rawurlencode($config['Show']) . '/'; ?>
+<nav class="mb-3"><strong>Licensed show · <?= dmxBridgeEscape($config['Show']) ?> · FPP</strong>
+<a class="btn btn-primary" href="<?= dmxBridgeEscape($showLink) ?>" target="_blank" rel="noopener">Phone controls</a>
+<a class="btn btn-outline-primary" href="<?= dmxBridgeEscape($showLink) ?>admin/controls/" target="_blank" rel="noopener">Fixture configuration</a></nav>
+<?php } elseif ($dmxOrigin !== null) { ?>
 <nav class="mb-3" aria-label="DMX web controls">
     <p class="mb-2">Web controls for <strong><?= dmxBridgeEscape($dmxOrigin) ?></strong>
         <?= $dmxOrigin === $dmxDefaultWorker ? '(shared development service)' : '' ?></p>
@@ -223,6 +267,14 @@ if (!isset($dmxDetected['Output']) || (empty($config['IgnoreInput']) && !isset($
             Enter <code>154-159,172-180</code> to allow both ranges while leaving 160–171 under show control.
         </div>
     </div>
+    <fieldset class="mb-3"><legend>Show license</legend>
+    <label for="licenseShow">Show ID</label>
+    <input class="form-control" id="licenseShow" name="licenseShow" maxlength="40" value="<?= dmxBridgeEscape($config['Show'] ?? '') ?>">
+    <small>Enter the show ID from your license. Leave blank to keep an existing development setup.</small><br>
+    <label for="activation">Activation code</label>
+    <input class="form-control" type="password" id="activation" name="activation" autocomplete="off">
+    <small>Enter once when pairing. Leave blank to keep your pairing. Moving from Pi Only requires a new code from Transfer installation. FPP controls the schedule.</small></fieldset>
+    <?php if (empty($config['Show'])) { ?>
     <p class="mb-2"><strong><?= rtrim($dmxWorker, '/') === $dmxDefaultWorker ? 'Shared development service' : 'Custom service' ?></strong>
         &mdash; Bridges using the same service can receive the same visitor commands. Use a separate service for independent shows.</p>
     <details class="mb-3">
@@ -238,6 +290,7 @@ if (!isset($dmxDetected['Output']) || (empty($config['IgnoreInput']) && !isset($
             Clear this field and save to restore the default.
         </div>
     </details>
+    <?php } ?>
     <p class="mb-2">Save all settings below the live DMX viewer under <a href="#dmxInputSchedule">Input and show schedule</a>.</p>
 </form>
 <details id="dmx-view" class="border rounded p-3 my-3">
@@ -354,4 +407,5 @@ if (!isset($dmxDetected['Output']) || (empty($config['IgnoreInput']) && !isset($
     <button class="btn btn-secondary" name="bridgeAction" value="test">Start 15-minute test override</button>
     <button class="btn btn-secondary" name="bridgeAction" value="schedule">Return to show schedule</button>
 </form>
+
 

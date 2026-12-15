@@ -63,3 +63,10 @@ Save settings and expand **Live DMX command viewer** on the plugin page. Watch a
 
 Use **Pause display** to freeze readings without changing playback. Check an excluded channel during the timed test and verify OUT follows IN. The viewer reads a temporary snapshot under /run on the Pi. Anyone with access to the FPP plugin page can read it. No extra Worker requests or DMX history storage.
 
+
+
+## Shared show license • FPP and Pi Only
+
+Upgrade through Plugin Manager. Existing development installations keep their original service until you enter a Show ID and activation code. Use a trusted FPP network. Activation needs PHP cURL and HTTPS connectivity. Save settings once, then use the phone and fixture links. The web controls start with the licensed layout. Previous development layouts stay on their original service. The FPP schedule and local allowed channels still apply. The license portal reports the paired software, not online status.
+
+One license supports one paired installation. To move between FPP and standalone Pi, stop the old bridge, choose Transfer installation in the license portal and enter the new code on the destination. The same show ID, fixture layout, PIN and expiry remain. The old installation loses access. Treat direct.json, install.key and backups as private. Never distribute a configured image.

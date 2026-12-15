@@ -1,7 +1,7 @@
 {
   "repoName": "fpp-dmx-web-override",
   "name": "DMX Web Override Bridge",
-  "description": "Pi 4 dual-UART DMX pass-through and scheduled web controls. Full 512-slot input required.",
+  "description": "Pi 4 dual-UART DMX pass-through and scheduled web controls, with optional shared Pi / FPP show licensing and web-only operation.",
   "author": "Nine Fingers Design",
   "allowUpdates": 1,
   "homeURL": "https://github.com/NineFingersDesignLLC/fpp-dmx-web-override",
@@ -24,6 +24,12 @@
         "what": "Control-state requests and connection metadata",
         "why": "Fetch visitor controls during scheduled playback or a timed test",
         "alwaysOn": false
+      },
+      {
+        "to": "dmx-web-override-pi.jasonrapp7.workers.dev",
+        "what": "Show ID, one-time activation code, FPP platform and installation credential when pairing. Authenticated reads during show hours or a test.",
+        "why": "Pair the installation and retrieve commands for the licensed show. The operator can view aggregate show usage and the saved cloud fixture layout.",
+        "alwaysOn": false
       }
     ],
     "collects": [],
@@ -44,6 +50,6 @@
       }
     ],
     "closedCode": false,
-    "other": "Reads FPP scheduler status locally, receives and transmits DMX on two selected Pi serial ports, stores settings on the Pi and logs service events locally."
+    "other": "Reads FPP scheduler status locally, receives and transmits DMX on two selected Pi serial ports, stores settings on the Pi and logs service events locally. Licensed mode stores an installation credential locally. Protect FPP backups."
   }
 }

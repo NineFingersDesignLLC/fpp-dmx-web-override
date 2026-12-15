@@ -19,6 +19,7 @@ import (
 )
 
 type settings struct {
+	Show, Device                  string
 	Input, Output, Worker, Ranges string
 	OverrideUntil                 int64
 	IgnoreInput                   bool
@@ -49,13 +50,21 @@ func config(path string) (settings, error) {
 	if e != nil || u.Scheme != "https" || u.Hostname() == "" || u.User != nil || strings.Trim(u.Path, "/") != "" || u.RawQuery != "" || u.Fragment != "" {
 		return c, fmt.Errorf("invalid Worker origin")
 	}
+	if c.Show != "" || c.Device != "" {
+		if c.Worker != licensedOrigin || !showID.MatchString(c.Show) || !deviceKey.MatchString(c.Device) {
+			return c, fmt.Errorf("check licensed show and pairing")
+		}
+	}
 	_, e = parseRanges(c.Ranges)
 	return c, e
 }
-func get(ctx context.Context, client *http.Client, endpoint string, result any) error {
+func get(ctx context.Context, client *http.Client, endpoint string, result any, auth ...string) error {
 	req, e := http.NewRequestWithContext(ctx, "GET", endpoint, nil)
 	if e != nil {
 		return e
+	}
+	if len(auth) == 1 && auth[0] != "" {
+		req.Header.Set("Authorization", "Bearer "+auth[0])
 	}
 	req.Header.Set("Cache-Control", "no-store")
 	r, e := client.Do(req)
@@ -79,7 +88,7 @@ func poll(ctx context.Context, c settings) {
 	defer client.CloseIdleConnections()
 	for ctx.Err() == nil {
 		var s cloudState
-		e := get(ctx, client, strings.TrimRight(c.Worker, "/")+"/api/spotlight", &s)
+		e := get(ctx, client, pollURL(c), &s, c.Device)
 		delay := 500 * time.Millisecond
 		if e == nil {
 			webStatus("Connected · " + s.Mode)
@@ -94,7 +103,7 @@ func poll(ctx context.Context, c settings) {
 				delay = 80 * time.Millisecond
 			}
 		} else {
-			webStatus("Worker unavailable")
+			webStatus("Check service or license: " + e.Error())
 			active.Store(nil)
 			delay = time.Second
 		}
@@ -132,4 +141,16 @@ func main() {
 		case <-time.After(time.Second):
 		}
 	}
+}
+
+const licensedOrigin = "https://dmx-web-override-pi.jasonrapp7.workers.dev"
+
+var showID = regexp.MustCompile("^[a-z0-9][a-z0-9-]{2,39}$")
+var deviceKey = regexp.MustCompile("^[a-f0-9]{64}$")
+
+func pollURL(c settings) string {
+	if c.Show != "" {
+		return licensedOrigin + "/s/" + c.Show + "/api/spotlight"
+	}
+	return strings.TrimRight(c.Worker, "/") + "/api/spotlight"
 }
