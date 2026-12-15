@@ -189,12 +189,7 @@ if (!isset($dmxDetected['Output']) || (empty($config['IgnoreInput']) && !isset($
 <?php } else { ?>
 <p class="alert alert-success">Required UARTs detected. Verify the selected ports match your wiring before saving.</p>
 <?php } ?>
-<form method="post" class="mb-4">
-<div class="mb-3">
-<label class="fw-bold"><input type="checkbox" name="ignoreInput" id="ignoreInput" value="1" <?= !empty($config['IgnoreInput']) ? 'checked' : '' ?>> Ignore XLR input</label>
-<p>Check for web-only operation, even with a controller connected. This stops all show pass-through, including outside scheduled hours. Save to apply. Uncheck and save to restore automatic switching.</p>
-<p>With no input for 250 ms or input ignored, a fresh web command generates 512 channels. All other channels go to zero. Releasing standalone control sends three zero frames and stops. Zero can move fixtures. Check the DMX chart and clear the movement area first.</p>
-</div>
+<form id="dmxBridgeSettings" method="post" class="mb-4">
 <?php foreach (['Input'=>'DMX IN from the show controller', 'Output'=>'DMX OUT to fixtures'] as $side=>$title) { ?>
 <div class="mb-3">
 <label class="fw-bold" for="dmx<?= $side ?>"><?= $title ?></label>
@@ -213,25 +208,7 @@ if (!isset($dmxDetected['Output']) || (empty($config['IgnoreInput']) && !isset($
 </div>
 <?php } ?>
 <p id="dmxConflict" class="alert alert-warning" role="alert" hidden>IN and OUT use the same port. Select UART0 for IN and UART3 for OUT with the standard Pi 4 wiring.</p>
-<script>
-(function () {
-    const input = document.getElementById('dmxInput');
-    const output = document.getElementById('dmxOutput');
-    const warning = document.getElementById('dmxConflict');
-    function validatePorts() {
-        const ignored = document.getElementById('ignoreInput').checked;
-        input.required = !ignored;
-        input.closest('.mb-3').hidden = ignored;
-        const duplicate = !ignored && input.value !== '' && input.value === output.value;
-        warning.hidden = !duplicate;
-        output.setCustomValidity(duplicate ? warning.textContent : '');
-    }
-    document.getElementById('ignoreInput').addEventListener('change', validatePorts);
-    input.addEventListener('change', validatePorts);
-    output.addEventListener('change', validatePorts);
-    validatePorts();
-})();
-</script>
+
     <div class="mb-3">
         <label class="fw-bold" for="channel-ranges">Allowed DMX channels</label>
         <input class="form-control" id="channel-ranges" name="channelRanges" required maxlength="4096"
@@ -340,7 +317,33 @@ if (!isset($dmxDetected['Output']) || (empty($config['IgnoreInput']) && !isset($
  setInterval(refresh,500);
 })();
 </script>
-<h3>Show schedule</h3>
+<h3>Input and show schedule</h3>
+<div class="mb-3">
+<label class="fw-bold"><input type="checkbox" form="dmxBridgeSettings" name="ignoreInput" id="ignoreInput" value="1" <?= !empty($config['IgnoreInput']) ? 'checked' : '' ?>> Ignore XLR input</label>
+<p>Check for web-only operation, even with a controller connected. This stops all show pass-through, including outside scheduled hours. Save to apply. Uncheck and save to restore automatic switching.</p>
+<p>With no input for 250 ms or input ignored, a fresh web command generates 512 channels. All other channels go to zero. Releasing standalone control sends three zero frames and stops. Zero can move fixtures. Check the DMX chart and clear the movement area first.</p>
+<button type="submit" form="dmxBridgeSettings" class="btn btn-primary" name="bridgeAction" value="save">Save bridge settings</button>
+</div>
+<script>
+(function () {
+    const input = document.getElementById('dmxInput');
+    const output = document.getElementById('dmxOutput');
+    const warning = document.getElementById('dmxConflict');
+    function validatePorts() {
+        const ignored = document.getElementById('ignoreInput').checked;
+        input.required = !ignored;
+        input.closest('.mb-3').hidden = ignored;
+        const duplicate = !ignored && input.value !== '' && input.value === output.value;
+        warning.hidden = !duplicate;
+        output.setCustomValidity(duplicate ? warning.textContent : '');
+    }
+    document.getElementById('ignoreInput').addEventListener('change', validatePorts);
+    input.addEventListener('change', validatePorts);
+    output.addEventListener('change', validatePorts);
+    validatePorts();
+})();
+</script>
+<h4>Show schedule</h4>
 <?php if ($until > time()) { ?>
 <p>Test override enabled until <?= dmxBridgeEscape(date('H:i:s T', $until)) ?>.</p>
 <?php } else { ?>
