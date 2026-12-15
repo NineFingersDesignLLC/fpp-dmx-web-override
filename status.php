@@ -182,6 +182,7 @@ try {
     $dmxWorker = is_string($dmxWorker) ? $dmxWorker : '';
 }
 ?>
+<p><strong>Show license</strong> · <a href="https://dmx-web-override-pi.jasonrapp7.workers.dev/signup/?platform=fpp" target="_blank" rel="noopener noreferrer">Sign up</a> · <a href="https://dmx-web-override-pi.jasonrapp7.workers.dev/signup/renew/?platform=fpp" target="_blank" rel="noopener noreferrer">Renew license</a> · <a href="https://dmx-web-override-pi.jasonrapp7.workers.dev/signup/terms/" target="_blank" rel="noopener noreferrer">Terms &amp; liability</a> · <a href="https://dmx-web-override-pi.jasonrapp7.workers.dev/signup/privacy/" target="_blank" rel="noopener noreferrer">Privacy</a></p>
 <?php if (!empty($config['Show'])) {
     $showLink = $licenseOrigin . '/s/' . rawurlencode($config['Show']) . '/'; ?>
 <nav class="mb-3"><strong>Licensed show · <?= dmxBridgeEscape($config['Show']) ?> · FPP</strong>

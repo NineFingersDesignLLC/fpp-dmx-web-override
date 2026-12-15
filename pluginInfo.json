@@ -50,6 +50,6 @@
       }
     ],
     "closedCode": false,
-    "other": "Reads FPP scheduler status locally, receives and transmits DMX on two selected Pi serial ports, stores settings on the Pi and logs service events locally. Licensed mode stores an installation credential locally. Protect FPP backups."
+    "other": "Reads FPP scheduler status locally, receives and transmits DMX on two selected Pi serial ports, stores settings on the Pi and logs service events locally. Licensed mode stores an installation credential locally. Protect FPP backups. Optional external signup and renewal forms send contact email, phone, show ID, platform and agreement acknowledgments directly from the browser to the licensing service. See https://dmx-web-override-pi.jasonrapp7.workers.dev/signup/privacy/"
   }
 }

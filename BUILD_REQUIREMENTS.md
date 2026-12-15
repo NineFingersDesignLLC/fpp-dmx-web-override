@@ -56,3 +56,13 @@ Run the shared suite against both builds and record the build, engine revision, 
 5. On standalone, test multiple windows, midnight rollover and persistence. On FPP, compare manual and scheduled playback and verify an in-place upgrade preserves settings.
 6. Run both images on the same Pi and harness without rewiring. Verify UART selection, channel mapping, direct output, pass-through, source changes and release against identical inputs. Compare viewer readings and actual DMX output.
 7. Walk through first setup, save, reboot, test, cancel and missing-port recovery on both builds. Record any differences beyond host integration and resolve unintended differences before release.
+
+## Required for every build, including development and cloud releases
+
+Review and update both the liability agreement and privacy policy on every build. Update the dated review record in the build notes even if no substantive text changes. Record reviewer, build identifier, risks and data flows checked, revisions or rationale for unchanged wording, and policy versions. Do not release with an incomplete review.
+
+- Check new hardware, remote access, failure behavior, supervision, third-party risks, warranty exclusions and applicable legal limits.
+- Compare both notices and FPP disclosures against actual contacts, logs, cookies, analytics, sharing, payments, retention and deletion. Verify both setup links, visible agreement text, unchecked consent, server validation and the private acceptance record.
+- Version published changes together, archive the previous text in Git and obtain renewed agreement where required. Have counsel review before commercial launch or material risk changes.
+
+2026-12-15 · Signup and renewal build · Codex engineering review · Both notices introduced at 2026-12-15.1. Reviewed remote fixture risks, installation responsibility, license contacts, hosting, usage statistics, manual retention and payment placeholder. No payment processor. Legal review pending.
