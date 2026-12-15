@@ -238,7 +238,7 @@ if (!isset($dmxDetected['Output']) || (empty($config['IgnoreInput']) && !isset($
             Clear this field and save to restore the default.
         </div>
     </details>
-    <button class="btn btn-primary" name="bridgeAction" value="save">Save bridge settings</button>
+    <p class="mb-2">Save all settings below the live DMX viewer under <a href="#dmxInputSchedule">Input and show schedule</a>.</p>
 </form>
 <details id="dmx-view" class="border rounded p-3 my-3">
 <summary class="fw-bold">Live DMX command viewer</summary>
@@ -317,7 +317,7 @@ if (!isset($dmxDetected['Output']) || (empty($config['IgnoreInput']) && !isset($
  setInterval(refresh,500);
 })();
 </script>
-<h3>Input and show schedule</h3>
+<h3 id="dmxInputSchedule">Input and show schedule</h3>
 <div class="mb-3">
 <label class="fw-bold"><input type="checkbox" form="dmxBridgeSettings" name="ignoreInput" id="ignoreInput" value="1" <?= !empty($config['IgnoreInput']) ? 'checked' : '' ?>> Ignore XLR input</label>
 <p>Check for web-only operation, even with a controller connected. This stops all show pass-through, including outside scheduled hours. Save to apply. Uncheck and save to restore automatic switching.</p>
@@ -343,7 +343,7 @@ if (!isset($dmxDetected['Output']) || (empty($config['IgnoreInput']) && !isset($
     validatePorts();
 })();
 </script>
-<h4>Show schedule</h4>
+<h4>FPP show schedule</h4>
 <?php if ($until > time()) { ?>
 <p>Test override enabled until <?= dmxBridgeEscape(date('H:i:s T', $until)) ?>.</p>
 <?php } else { ?>
