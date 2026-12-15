@@ -42,6 +42,22 @@ function dmxBridgeSave($path, $config)
     }
 }
 
+function dmxBridgeWorkerOrigin($url)
+{
+    if (!is_string($url)) {
+        throw new RuntimeException('Invalid Worker URL.');
+    }
+    $worker = parse_url($url);
+    if (!filter_var($url, FILTER_VALIDATE_URL)
+        || ($worker['scheme'] ?? '') !== 'https' || isset($worker['user']) || isset($worker['pass'])) {
+        throw new RuntimeException('Enter an HTTPS Worker URL without credentials.');
+    }
+    if (trim($worker['path'] ?? '', '/') !== '' || isset($worker['query']) || isset($worker['fragment'])) {
+        throw new RuntimeException('Use the HTTPS hostname only.');
+    }
+    return rtrim($url, '/');
+}
+
 function dmxBridgeValidate($config)
 {
     foreach (['Input','Output'] as $field) {
@@ -52,14 +68,7 @@ function dmxBridgeValidate($config)
     if ($config['Input'] === $config['Output']) {
         throw new RuntimeException('Choose different input and output ports.');
     }
-    $worker = parse_url($config['Worker']);
-    if (!filter_var($config['Worker'], FILTER_VALIDATE_URL)
-        || ($worker['scheme'] ?? '') !== 'https' || isset($worker['user']) || isset($worker['pass'])) {
-        throw new RuntimeException('Enter an HTTPS Worker URL without credentials.');
-    }
-    if (trim($worker['path'] ?? '', '/') !== '' || isset($worker['query']) || isset($worker['fragment'])) {
-        throw new RuntimeException('Use the HTTPS hostname only.');
-    }
+    dmxBridgeWorkerOrigin($config['Worker']);
     foreach (explode(',', $config['Ranges']) as $range) {
         if (!preg_match('/\A\s*(\d{1,3})\s*-\s*(\d{1,3})\s*\z/', $range, $bounds)
             || (int)$bounds[1] < 1 || (int)$bounds[2] > 512 || (int)$bounds[1] > (int)$bounds[2]) {
@@ -121,6 +130,32 @@ if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'POST') {
 $until = (int)($config['OverrideUntil'] ?? 0);
 ?>
 <h2>DMX Web Override Bridge</h2>
+<?php
+$dmxWorker = $config['Worker'] ?? '';
+if ($dmxWorker === '') {
+    $dmxWorker = $dmxDefaultWorker;
+}
+try {
+    $dmxOrigin = dmxBridgeWorkerOrigin($dmxWorker);
+} catch (RuntimeException $invalidWorker) {
+    $dmxOrigin = null;
+    $dmxWorker = is_string($dmxWorker) ? $dmxWorker : '';
+}
+?>
+<?php if ($dmxOrigin !== null) { ?>
+<nav class="mb-3" aria-label="DMX web controls">
+    <p class="mb-2">Web controls for <strong><?= dmxBridgeEscape($dmxOrigin) ?></strong>
+        <?= $dmxOrigin === $dmxDefaultWorker ? '(shared development service)' : '' ?></p>
+    <div class="d-flex flex-wrap gap-2">
+        <a class="btn btn-primary" target="_blank" rel="noopener noreferrer" href="<?= dmxBridgeEscape($dmxOrigin) ?>/chauvet/">Phone controls</a>
+        <a class="btn btn-outline-primary" target="_blank" rel="noopener noreferrer" href="<?= dmxBridgeEscape($dmxOrigin) ?>/chauvet/admin/">Admin panel</a>
+        <a class="btn btn-outline-primary" target="_blank" rel="noopener noreferrer" href="<?= dmxBridgeEscape($dmxOrigin) ?>/chauvet/admin/controls/">Fixture and control configuration</a>
+    </div>
+    <small>These links update when you save a different Worker URL under Advanced settings.</small>
+</nav>
+<?php } else { ?>
+<p class="alert alert-warning">To enable web links, save a valid HTTPS Worker URL under Advanced settings.</p>
+<?php } ?>
 <?php if ($message !== '') { ?>
 <p class="alert alert-success" role="status"><?= dmxBridgeEscape($message) ?></p>
 <?php } ?>
@@ -201,7 +236,6 @@ if (count($dmxDetected) < 2) {
             Enter <code>154-159,172-180</code> to allow both ranges while leaving 160–171 under show control.
         </div>
     </div>
-    <?php $dmxWorker = ($config['Worker'] ?? '') ?: $dmxDefaultWorker; ?>
     <p class="mb-2"><strong><?= rtrim($dmxWorker, '/') === $dmxDefaultWorker ? 'Shared development service' : 'Custom service' ?></strong>
         &mdash; Bridges using the same service can receive the same visitor commands. Use a separate service for independent shows.</p>
     <details class="mb-3">
